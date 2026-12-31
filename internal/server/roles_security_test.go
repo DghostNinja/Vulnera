@@ -270,3 +270,92 @@ func TestRescanClonesConfigAndEnforcesAccess(t *testing.T) {
 		time.Sleep(30 * time.Millisecond)
 	}
 }
+
+func TestContinueOnlyInterruptedAndResumesSameScan(t *testing.T) {
+	env := newTestEnv(t, nil)
+	base := env.ts.URL
+	admin := newClient(t)
+	login(t, admin, base, "admin", env.password)
+
+	status, body := doReq(t, admin, http.MethodPost, base+"/api/projects", map[string]string{"name": "continue-proj", "path": t.TempDir()}, true, "")
+	if status != 201 {
+		t.Fatalf("create project: %d %s", status, body)
+	}
+	proj := decodeMap(t, body)
+	projID := proj["id"].(string)
+	path := proj["path"].(string)
+
+	mk := func(username, role string) map[string]any {
+		st, b := doReq(t, admin, http.MethodPost, base+"/api/users", map[string]string{"username": username, "password": "pass-word-1234", "role": role}, true, "")
+		if st != 201 {
+			t.Fatalf("create %s: %d %s", username, st, b)
+		}
+		return decodeMap(t, b)
+	}
+	viewer := mk("contview", "viewer")
+	mk("contother", "analyst")
+	member := mk("contmember", "analyst")
+	for _, id := range []string{viewer["id"].(string), member["id"].(string)} {
+		if st, b := doReq(t, admin, http.MethodPost, fmt.Sprintf("%s/api/projects/%s/members", base, projID), map[string]string{"user_id": id}, true, ""); st != 200 {
+			t.Fatalf("add member: %d %s", st, b)
+		}
+	}
+	viewerC := newClient(t)
+	login(t, viewerC, base, "contview", "pass-word-1234")
+	otherC := newClient(t)
+	login(t, otherC, base, "contother", "pass-word-1234")
+	memberC := newClient(t)
+	login(t, memberC, base, "contmember", "pass-word-1234")
+
+	now := model.Now()
+	interrupted := &model.Scan{
+		ID: "scan_continue_test", ProjectID: projID, Types: []string{"secrets"},
+		Status: "interrupted", Stage: "ai-review", Progress: 0.5, Trigger: "api", Origin: "Daniel",
+		Path: path, Error: "scan worker recovered", CreatedAt: now, StartedAt: &now,
+		Config: model.ScanConfig{Types: []string{"secrets"}, Path: path, MaxFileBytes: 1048576, Concurrency: 1, MaxRequests: 10, TimeoutSec: 10, Intensity: "standard"},
+	}
+	if err := env.srv.store.CreateScan(interrupted); err != nil {
+		t.Fatalf("create interrupted scan: %v", err)
+	}
+	cancelled := &model.Scan{
+		ID: "scan_cancelled_test", ProjectID: projID, Types: []string{"secrets"},
+		Status: "cancelled", Stage: "done", Progress: 1, Trigger: "api", Origin: "Daniel",
+		Path: path, Error: "scan cancelled", CreatedAt: now,
+		Config: interrupted.Config,
+	}
+	if err := env.srv.store.CreateScan(cancelled); err != nil {
+		t.Fatalf("create cancelled scan: %v", err)
+	}
+
+	for name, c := range map[string]*http.Client{"viewer": viewerC, "non-member analyst": otherC} {
+		if st, _ := doReq(t, c, http.MethodPost, base+"/api/scans/"+interrupted.ID+"/continue", nil, true, ""); st != http.StatusForbidden {
+			t.Errorf("%s continue = %d, want 403", name, st)
+		}
+	}
+	if st, _ := doReq(t, memberC, http.MethodPost, base+"/api/scans/"+cancelled.ID+"/continue", nil, true, ""); st != http.StatusConflict {
+		t.Errorf("continue cancelled scan = %d, want 409", st)
+	}
+	st, b := doReq(t, memberC, http.MethodPost, base+"/api/scans/"+interrupted.ID+"/continue", nil, true, "")
+	if st != http.StatusOK {
+		t.Fatalf("continue interrupted scan = %d %s", st, b)
+	}
+	var resumed model.Scan
+	_ = json.Unmarshal(b, &resumed)
+	if resumed.ID != interrupted.ID || resumed.Status != "queued" || resumed.Error != "" {
+		t.Fatalf("continue should reuse the same scan and reset state: %+v", resumed)
+	}
+	if resumed.Origin != "Daniel" || resumed.Trigger != "api" {
+		t.Fatalf("continue changed scan identity: %+v", resumed)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if sc, err := env.srv.store.GetScan(interrupted.ID); err == nil && sc.Status != "queued" && sc.Status != "running" {
+			if sc.Status != "completed" {
+				t.Fatalf("continued scan final status = %q, want completed", sc.Status)
+			}
+			return
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	t.Fatal("continued scan did not finish in time")
+}

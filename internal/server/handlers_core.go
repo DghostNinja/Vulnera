@@ -632,6 +632,52 @@ func (s *Server) handleCreateScan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, sc)
 }
 
+// handleContinueScan resumes an interrupted scan on the same scan record,
+// keeping its ID, configuration and history. It is allowed only when the scan
+// status is interrupted; cancelled or failed scans must be rescanned instead.
+func (s *Server) handleContinueScan(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireRoles(w, r, "admin", "analyst")
+	if !ok {
+		return
+	}
+	sc, err := s.store.GetScan(r.PathValue("id"))
+	if err != nil {
+		if store.IsNotFound(err) {
+			writeError(w, http.StatusNotFound, "scan not found")
+		} else {
+			writeError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	if !s.canAccessProject(u, sc.ProjectID) {
+		writeError(w, http.StatusForbidden, "project access denied")
+		return
+	}
+	if sc.Status != "interrupted" {
+		writeError(w, http.StatusConflict, "only interrupted scans can be continued; use rescan for a finished scan")
+		return
+	}
+	if err := s.store.ClearScanFindings(sc.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not prepare scan: "+err.Error())
+		return
+	}
+	sc.Status = "queued"
+	sc.Stage = "queued"
+	sc.Progress = 0
+	sc.Error = ""
+	sc.Summary = nil
+	sc.StartedAt = nil
+	sc.FinishedAt = nil
+	sc.DurationMS = 0
+	if err := s.store.UpdateScan(sc); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not queue continued scan: "+err.Error())
+		return
+	}
+	s.audit(r, u.Username, "scan.continue", sc.ID, "resumed interrupted scan")
+	s.jobs.enqueue(sc.ID)
+	writeJSON(w, http.StatusOK, sc)
+}
+
 // handleRescan creates a new scan with the same project, target, path and
 // configuration as an existing scan. It never mutates the original scan.
 func (s *Server) handleRescan(w http.ResponseWriter, r *http.Request) {

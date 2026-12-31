@@ -502,6 +502,13 @@ func (s *Store) MarkStaleScans() error {
 	return err
 }
 
+// ClearScanFindings removes the finding links for a scan before it is
+// continued, so a resumed scan does not keep stale findings from an older run.
+func (s *Store) ClearScanFindings(scanID string) error {
+	_, err := s.db.Exec(`DELETE FROM scan_findings WHERE scan_id=?`, scanID)
+	return err
+}
+
 func (s *Store) ScanFindings(scanID string) ([]model.Finding, error) {
 	rows, err := s.db.Query(`SELECT f.payload FROM scan_findings sf JOIN findings f ON f.id=sf.finding_id WHERE sf.scan_id=?`, scanID)
 	if err != nil {

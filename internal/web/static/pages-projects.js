@@ -24,10 +24,10 @@ function scanPipeline(sc) {
     idx = 1;
   }
   const completed = status === 'completed';
-  const stopped = ['failed', 'cancelled', 'canceled', 'error'].includes(status);
+  const stopped = ['failed', 'cancelled', 'canceled', 'error', 'interrupted'].includes(status);
   let next;
   if (completed) next = 'All stages complete';
-  else if (stopped) next = `Stopped at ${steps[idx]}`;
+  else if (stopped) next = status === 'interrupted' ? `Interrupted at ${steps[idx]} · Continue available` : `Stopped at ${steps[idx]}`;
   else if (status === 'queued' || stage === 'queued') next = `Queued · Next: ${steps[0]}`;
   else if (stage === 'ai-benchmark') next = 'Next: AI review';
   else if (idx < steps.length - 1) next = `Next: ${steps[idx + 1]}`;
@@ -754,6 +754,23 @@ export async function renderScans(root, ctx) {
           row.appendChild(h('td', { class: 'num' }, sc.summary ? fmtNumber1(sc.summary.risk_score) : 'n/a'));
           row.appendChild(h('td', { class: 'nowrap' }, fmtTimestamp(sc.created_at)));
           const actionCell = h('td', {});
+          if (sc.status === 'interrupted' && ctx.canWrite()) {
+            actionCell.appendChild(h('button', {
+              class: 'btn btn-primary btn-small', type: 'button',
+              style: { marginRight: '6px' },
+              title: 'Resume this interrupted scan with the same scan record and settings',
+              onClick: async (e) => {
+                e.stopPropagation();
+                try {
+                  await api(`/api/scans/${encodeURIComponent(sc.id)}/continue`, { method: 'POST' });
+                  toast('Scan continued.', 'success');
+                  load();
+                } catch (err) {
+                  toast(err.message || 'Could not continue scan.', 'error');
+                }
+              },
+            }, 'Continue'));
+          }
           if (!active && ctx.canWrite()) {
             actionCell.appendChild(h('button', {
               class: 'btn btn-secondary btn-small', type: 'button',
@@ -884,6 +901,21 @@ export async function renderScanDetail(root, ctx, id) {
             });
           },
         }, 'Cancel scan'));
+      }
+      if (sc.status === 'interrupted' && ctx.canWrite()) {
+        headerActions.push(h('button', {
+          class: 'btn btn-primary', type: 'button',
+          title: 'Resume this interrupted scan from the beginning with the same scan record and settings',
+          onClick: async () => {
+            try {
+              await api(`/api/scans/${encodeURIComponent(sc.id)}/continue`, { method: 'POST' });
+              toast('Scan continued.', 'success');
+              await load();
+            } catch (err) {
+              toast(err.message || 'Could not continue scan.', 'error');
+            }
+          },
+        }, 'Continue'));
       }
       if (!active && ctx.canWrite()) {
         headerActions.push(h('button', {
