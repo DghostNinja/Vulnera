@@ -55,6 +55,7 @@ export const ENGINE_LABELS = {
   iac: 'Infrastructure',
   api: 'API security',
   tool: 'Tool',
+  'ai-review': 'AI review',
 };
 export const ENGINE_OPTIONS = ['sast', 'dast', 'sca', 'secrets', 'iac', 'api', 'tool'];
 export const DELTA_LABELS = {

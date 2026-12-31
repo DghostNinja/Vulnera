@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"vulnera/internal/ai"
+	"vulnera/internal/aireview"
 	"vulnera/internal/engine/apisec"
 	"vulnera/internal/engine/dast"
 	"vulnera/internal/engine/iac"
@@ -310,6 +311,17 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 			warnings = append(warnings, fmt.Sprintf("ai triage: reviewed %d findings, rejected %d false positives, %d uncertain, %d true positives recorded", tstats.Reviewed, tstats.Rejected, tstats.Uncertain, tstats.Confirmed))
 		}
 		progress(Progress{Stage: "triage", Findings: len(verified), Overall: 0.86})
+	}
+
+	// AI code review and validation layer: reviews source chunks, grounds
+	// AI-discovered candidates against real code, validates existing findings,
+	// runs a second opinion on high/critical survivors and merges duplicates.
+	// AI can never confirm a finding and never invents code evidence.
+	if opts.Config.AI && opts.AI != nil && opts.AI.HasUsableProvider() {
+		ar := aireview.Run(ctx, opts.Root, verified, opts.AI, opts.AIUser, opts.Config.Excludes, opts.Config.MaxFileBytes)
+		verified = ar.Findings
+		warnings = append(warnings, ar.Warnings...)
+		progress(Progress{Stage: "ai-review", Findings: len(verified), Overall: 0.88})
 	}
 
 	// Pull-request scoped scanning: keep findings in changed lines only when a

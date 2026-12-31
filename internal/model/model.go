@@ -38,6 +38,7 @@ const (
 	EngineDAST    = "dast"
 	EngineAPI     = "api"
 	EngineTool    = "tool"
+	EngineAI      = "ai-review"
 )
 
 var SeverityOrder = map[string]int{

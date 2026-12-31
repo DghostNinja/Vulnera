@@ -578,6 +578,12 @@ func Generate(f *model.Finding, root string) {
 	if f == nil {
 		return
 	}
+	// AI review findings already carry a fix grounded in the exact code.
+	// Keep that fix instead of replacing it with a generic pattern template.
+	if f.Engine == model.EngineAI && strings.TrimSpace(f.Remediation) != "" {
+		f.Remediation = strings.TrimSpace(f.Remediation) + "\n\nVerification steps:\n1. Apply the fix in a branch and review the diff.\n2. Re-run the scan and confirm this finding is no longer reported.\n"
+		return
+	}
 	tpl, ok := lookupTemplate(f)
 	lang := languageKey(f)
 	fix := f.FixExample

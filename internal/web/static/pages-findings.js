@@ -815,6 +815,25 @@ export async function renderFindingDetail(root, ctx, id) {
     )));
   }
 
+  const md = f.metadata || {};
+  if (md.ai_reviewed || md.ai_verdict || md.ai_second_verdict || md.ai_dedup_merged || md.ai_rejected_reason) {
+    const verdictText = (v) => String(v || '').replace(/_/g, ' ');
+    const aiItems = [];
+    if (md.ai_verdict) aiItems.push({ label: 'AI verdict', value: verdictText(md.ai_verdict) });
+    if (md.ai_confidence !== undefined) aiItems.push({ label: 'AI confidence', value: `${fmtInt(Number(md.ai_confidence) || 0)}%` });
+    if (md.ai_reason) aiItems.push({ label: 'Why', value: md.ai_reason });
+    if (md.ai_evidence) aiItems.push({ label: 'Cited evidence', value: h('span', { class: 'mono break' }, md.ai_evidence) });
+    if (md.ai_model) aiItems.push({ label: 'Model', value: md.ai_model });
+    if (md.ai_second_verdict) aiItems.push({ label: 'Second opinion', value: verdictText(md.ai_second_verdict) });
+    if (md.ai_second_confidence !== undefined) aiItems.push({ label: 'Second opinion confidence', value: `${fmtInt(Number(md.ai_second_confidence) || 0)}%` });
+    if (md.ai_second_reason) aiItems.push({ label: 'Second opinion reason', value: md.ai_second_reason });
+    if (md.ai_rejected_reason) aiItems.push({ label: 'Rejected because', value: md.ai_rejected_reason });
+    if (Array.isArray(md.ai_dedup_merged) && md.ai_dedup_merged.length) aiItems.push({ label: 'Merged duplicates', value: md.ai_dedup_merged.join('; ') });
+    if (Array.isArray(md.corroborated_by) && md.corroborated_by.length) aiItems.push({ label: 'Corroborated by', value: md.corroborated_by.join(', ') });
+    if (md.ai_generated) aiItems.push({ label: 'Note', value: 'AI-discovered candidate (needs investigation, never automatically confirmed)' });
+    main.appendChild(card('AI review', dataList(aiItems)));
+  }
+
   if (f.code) {
     main.appendChild(card('Code', renderCodeBlock(f.code, {
       startLine: (f.location && f.location.line) || 1,

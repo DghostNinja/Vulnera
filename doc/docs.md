@@ -110,7 +110,7 @@ Open **New scan**, pick the project, choose scan types, and run it.
 - **SAST**, **SCA**, **Secrets**, **Infrastructure** work on source code.
 - **DAST** and **API security** need a target URL (and an OpenAPI file for API checks).
 - Tick **Use installed external tools** to run semgrep, gitleaks, trivy, checkov, osv-scanner or zap-cli when they are on PATH (the tools Docker image has them).
-- Tick **Enable AI investigation and triage** to let the configured AI model generate investigation hypotheses and review low-confidence findings for false positives.
+- Tick **AI code review and validation** to let the configured model review priority source files itself, validate every finding from all engines including its own, run a second opinion on high/critical findings and merge duplicate root causes. AI-discovered findings are marked **AI review**, must quote real code at real lines, stay as needs investigation and are never confirmed automatically. AI can reject a finding only with a confidence of 85 or higher plus a written reason and evidence, and it can never override a deterministically confirmed finding. Limits per scan: 16 chunks of up to 9 KB from priority files, at most 32 model calls and 6 AI findings per chunk. The scan page shows what the AI reviewed, proposed, validated, rejected and merged. This is the AI-first layer on top of the deterministic engines; weak local models may be noisy, so use the best model you have and review AI-only findings before fixing. A benchmark of AI accuracy is still future work.
 - If no AI model is configured or a configured local model is not reachable, the Projects page, project page and New scan page show a **No AI model is configured / AI model is not reachable** warning. Scans will then use only the built-in pattern engines, which can produce more false positives and weaker fix suggestions. AI assistance is unticked by default in that state; connect a local model or add a provider key in **Settings** to enable it.
 - **Also start the app in a safe container and test it live** appears when the project has a simple top-level `Dockerfile` with an `EXPOSE` port and Vulnera can reach Docker. Leave it unticked and nothing changes. When ticked, the normal static scan runs first exactly as before, then Vulnera builds the image, starts the app in a disposable container with dropped capabilities, no-new-privileges, memory/CPU/process limits and a random localhost-only port, waits for it to answer, runs a separate DAST scan and removes the container and image. The extra scan appears as **Live app scan** with its own scan ID and date. If the build or startup fails, you get a clear failed scan with the reason and the static scan stays untouched. No AI is involved in starting the app or choosing its URL. This first version skips apps that need databases, migrations or Docker Compose, and it is disabled in the provided Docker images because they do not include a Docker client.
 
@@ -174,14 +174,19 @@ You can test the provider with **Test** on the key row, or from the CLI with `./
 
 ### 6c. What AI does during a scan
 
-When **Enable AI investigation and triage** is ticked (or `--ai` on the CLI):
+When **AI code review and validation** is ticked (or `--ai` on the CLI):
 
-1. **Investigation**: the model reads redacted snippets around findings and records hypotheses and missing evidence. It never confirms a finding.
-2. **False-positive triage**: for low-confidence findings (and findings from external tools and DAST), the model is asked for a JSON verdict using only the supplied evidence: `true_positive`, `false_positive`, or `uncertain`.
+1. **AI code review**: the model reads selected priority source files in line-numbered chunks and proposes its own findings. Each candidate must quote exact code at the claimed lines; anything that cannot be grounded in the real file is dropped before it becomes a finding. AI candidates are marked **AI review**, stay as needs investigation and are never confirmed automatically.
+2. **Investigation**: the model reads redacted snippets around findings and records hypotheses and missing evidence. It never confirms a finding.
+3. **False-positive triage**: for low-confidence findings (and findings from external tools and DAST), the model is asked for a JSON verdict using only the supplied evidence: `true_positive`, `false_positive`, or `uncertain`.
    - `false_positive` with at least 75% confidence downgrades the finding to **Rejected**, with the model's reason stored as evidence and in the verification checks.
    - `true_positive` is recorded as supporting evidence but does **not** confirm the finding. Only deterministic evidence confirms a finding.
    - `uncertain` leaves the status alone.
-3. **Duplicate suppression** runs before AI and always: when an external tool and a built-in engine report the same issue at the same place, the duplicate is marked rejected with a note.
+4. **Validation of all findings**: the AI review layer checks every surviving finding from every engine and its own candidates. A rejection needs 85% or higher confidence, a written reason and cited evidence; deterministically confirmed findings are protected. High and critical findings get an adversarial second opinion; a first-pass false-positive verdict only becomes Rejected if the second opinion agrees. High/critical findings the second opinion thinks are overstated can be downgraded one severity level.
+5. **AI duplicate merging**: deterministic duplicate suppression runs before AI and always. After validation, AI groups remaining findings that share a root cause, only within the same file or category, and merges their evidence and sources onto one finding.
+6. **Provenance**: the finding detail page shows the AI verdict, confidence, reason, cited evidence, second opinion and merged sources.
+
+![AI review details on a finding](img/20-ai-review-finding.png) Rejected findings stay visible under Rejected with the reason. Scan warnings report how many files and chunks were reviewed, candidates proposed and accepted, findings validated, false positives rejected, duplicates merged and calls used. Limits protect cost and time: 16 chunks of up to 9 KB from priority files, 6 AI findings per chunk and 32 model calls per scan.
 
 Every AI request is redacted first and scanned again after redaction; if a secret pattern survives, the call is aborted. Every call is listed under **AI analysis** with provider, model, task, tokens and any error.
 
