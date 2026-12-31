@@ -22,6 +22,11 @@ func TestReportCarriesCodebaseIdentity(t *testing.T) {
 	if !strings.Contains(string(htmlData), `class="vulnera-mark"`) {
 		t.Fatalf("html report cover missing Vulnera logo mark")
 	}
+	for _, want := range []string{"Scan date", "02 Jan 2026 03:04 UTC", "Scan duration", "1.24s"} {
+		if !strings.Contains(string(htmlData), want) {
+			t.Errorf("html report cover missing %q", want)
+		}
+	}
 	for _, format := range []string{FormatHTML, FormatPDF, FormatMarkdown, FormatJSON} {
 		data, err := Build(KindTechnical, format, in)
 		if err != nil {

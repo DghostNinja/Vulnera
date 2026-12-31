@@ -1,7 +1,7 @@
 import {
   aiWarningBanner,
   api, h, pageHeader, breadcrumb, card, dataList, emptyState, errorState, loadingState,
-  toast, selectEl, fmtInt, fmtRisk, fmtTimestamp, fmtDurationMs, fmtNumber1,
+  toast, selectEl, fmtInt, fmtRisk, fmtTimestamp, fmtDateTime, fmtDurationMs, fmtNumber1,
   statusChip, severityChip, labelEngine, labelStatus, truncate, confirmModal,
   deltaChip, labelDelta,
 } from './common.js';
@@ -54,7 +54,7 @@ function projectRow(p, ctx) {
   row.appendChild(h('td', { class: 'num' }, fmtInt(p.critical ?? 0)));
   row.appendChild(h('td', { class: 'num' }, fmtInt(p.high ?? 0)));
   row.appendChild(h('td', { class: 'num' }, fmtRisk(p.risk_score ?? 0)));
-  row.appendChild(h('td', { class: 'nowrap' }, fmtTimestamp(p.last_scan_at)));
+  row.appendChild(h('td', { class: 'nowrap', title: p.last_scan_at || '' }, fmtDateTime(p.last_scan_at)));
   row.appendChild(h('td', { class: 'nowrap' }, fmtTimestamp(p.updated_at || p.created_at)));
   row.appendChild(h('td', { class: 'nowrap' }, ctx && ctx.isAdmin()
     ? h('button', {

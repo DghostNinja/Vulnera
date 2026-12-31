@@ -1,7 +1,7 @@
 import {
   api, h, pageHeader, card, emptyState, errorState, fmtInt, fmtNumber1, fmtPct,
   labelEngine, selectEl, SEVERITY_ORDER, SEVERITY_COLORS, PALETTE,
-  severityChip, truncate,
+  severityChip, truncate, fmtShortDateTime,
 } from './common.js';
 import { barChartHorizontal, groupedBarChart, lineChart, donutChart } from './charts.js';
 
@@ -90,6 +90,7 @@ export async function renderOverview(root, ctx) {
     kpiLink('Open findings', fmtInt(totals.open ?? 0), findingsHref('')),
     kpiLink('Resolved', fmtInt(totals.resolved ?? 0), findingsHref('fixed')),
     kpiLink('New in latest scan', latestNew === null ? 'n/a' : fmtInt(latestNew), findingsHref('new')),
+    kpiLink('Last scan', totals.last_scan_at ? fmtShortDateTime(totals.last_scan_at) : 'Never', '#/scans'),
   );
 
   const postureCard = card('Posture status', h('div', { class: 'posture-body' },

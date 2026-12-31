@@ -314,6 +314,18 @@ export function fmtDateOnly(value) {
   return d.toISOString().slice(0, 10);
 }
 
+export function fmtDateTime(value) {
+  const d = parseDate(value);
+  if (!d) return 'n/a';
+  return d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+export function fmtShortDateTime(value) {
+  const d = parseDate(value);
+  if (!d) return 'n/a';
+  return d.toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
 export function fmtTimestamp(value) {
   const d = parseDate(value);
   if (!d) return 'n/a';

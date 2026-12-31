@@ -68,7 +68,9 @@ func buildMarkdown(doc *Document) ([]byte, error) {
 	fmt.Fprintf(&b, "- Codebase location: %s\n", markdownCell(codebaseLocation(doc)))
 	fmt.Fprintf(&b, "- Branch / source ref: %s\n", markdownCell(codebaseRevision(doc)))
 	fmt.Fprintf(&b, "- Scan: %s\n", doc.Scan.ID)
-	fmt.Fprintf(&b, "- Generated: %s\n", doc.GeneratedAt.Format("2006-01-02T15:04:05Z"))
+	fmt.Fprintf(&b, "- Scan date: %s\n", scanDateLabel(doc))
+	fmt.Fprintf(&b, "- Scan duration: %s\n", scanDurationLabel(doc))
+	fmt.Fprintf(&b, "- Report generated: %s\n", doc.GeneratedAt.Format("2006-01-02T15:04:05Z"))
 	fmt.Fprintf(&b, "- Posture: %s (risk score %.1f)\n\n", doc.Posture, doc.Summary.RiskScore)
 
 	s := doc.Summary
@@ -292,6 +294,7 @@ type xmlReport struct {
 	XMLName   xml.Name     `xml:"vulneraReport"`
 	Kind      string       `xml:"kind,attr"`
 	Generated string       `xml:"generated_at,attr"`
+	ScanDate  string       `xml:"scan_date,attr,omitempty"`
 	Project   string       `xml:"project"`
 	ScanID    string       `xml:"scan>id"`
 	Posture   string       `xml:"posture"`
@@ -328,7 +331,8 @@ func buildXML(doc *Document) ([]byte, error) {
 	}
 	rep := xmlReport{
 		Kind: doc.Kind, Generated: doc.GeneratedAt.Format("2006-01-02T15:04:05Z"),
-		Project: projectName(doc), ScanID: doc.Scan.ID, Posture: doc.Posture,
+		ScanDate: scanDateLabel(doc),
+		Project:  projectName(doc), ScanID: doc.Scan.ID, Posture: doc.Posture,
 		RiskScore: doc.Summary.RiskScore,
 		Summary: xmlSummary{
 			Total: doc.Summary.Total, Open: doc.Summary.Open, Confirmed: doc.Summary.Confirmed,

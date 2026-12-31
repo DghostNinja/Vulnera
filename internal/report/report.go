@@ -490,6 +490,35 @@ func codebaseRevision(doc *Document) string {
 	return "n/a"
 }
 
+// scanDoneAt is the best available scan completion timestamp.
+func scanDoneAt(doc *Document) time.Time {
+	if doc.Scan.FinishedAt != nil && !doc.Scan.FinishedAt.IsZero() {
+		return *doc.Scan.FinishedAt
+	}
+	if doc.Scan.StartedAt != nil && !doc.Scan.StartedAt.IsZero() {
+		return *doc.Scan.StartedAt
+	}
+	return doc.Scan.CreatedAt
+}
+
+// scanDateLabel formats when the scan itself was run (not when the report was
+// generated).
+func scanDateLabel(doc *Document) string {
+	t := scanDoneAt(doc)
+	if t.IsZero() {
+		return "n/a"
+	}
+	return t.Format("02 Jan 2006 15:04 UTC")
+}
+
+// scanDurationLabel formats how long the scan took.
+func scanDurationLabel(doc *Document) string {
+	if doc.Scan.DurationMS <= 0 {
+		return "n/a"
+	}
+	return formatDurationMS(doc.Scan.DurationMS)
+}
+
 func projectName(doc *Document) string {
 	if doc.Project != nil && doc.Project.Name != "" {
 		return doc.Project.Name
