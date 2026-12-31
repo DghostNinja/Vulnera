@@ -547,3 +547,15 @@ export function dataList(items, labelKey, valueKey) {
   }
   return dl;
 }
+
+
+// aiWarningBanner renders the mandatory notice about third-party/cloud AI data
+// handling. Vulnera cannot control where data goes after it leaves the machine,
+// so local models or user-owned gateways are the safe option for sensitive code.
+export function aiWarningBanner() {
+  return h('div', { class: 'ai-warning', role: 'note', 'aria-label': 'AI data warning' },
+    h('div', { class: 'ai-warning-title' }, 'AI data warning'),
+    h('div', { class: 'ai-warning-body' },
+      'Vulnera does not control where your codebase or findings go once they are sent to a cloud or third-party AI provider, or how that provider stores, logs, exposes or trains on them. Redaction lowers risk but is not a guarantee. If your code is sensitive or you cannot accept that exposure, use a local AI model (Ollama or a local OpenAI-compatible server) or your own self-hosted model or gateway instead.'),
+  );
+}

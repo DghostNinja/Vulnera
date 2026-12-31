@@ -24,6 +24,7 @@ const (
 	FormatHTML     = "html"
 	FormatXML      = "xml"
 	FormatPDF      = "pdf"
+	FormatSBOM     = "sbom"
 )
 
 type Branding struct {
@@ -66,6 +67,8 @@ func NormalizeFormat(f string) (string, error) {
 		return FormatXML, nil
 	case "pdf":
 		return FormatPDF, nil
+	case "sbom", "cyclonedx", "cdx":
+		return FormatSBOM, nil
 	case "":
 		return FormatJSON, nil
 	}
@@ -100,6 +103,8 @@ func Build(kind, format string, in Input) ([]byte, error) {
 		return buildXML(doc)
 	case FormatPDF:
 		return buildPDF(doc)
+	case FormatSBOM:
+		return buildSBOM(doc, in)
 	}
 	return nil, fmt.Errorf("unsupported report format %q", f)
 }
@@ -132,6 +137,16 @@ type Document struct {
 	Priorities  []CategoryCount `json:"remediation_priorities,omitempty"`
 	Posture     string          `json:"posture"`
 	Baseline    *model.Scan     `json:"baseline,omitempty"`
+	Compliance  []ComplianceRow `json:"compliance,omitempty"`
+}
+
+type ComplianceRow struct {
+	Framework string `json:"framework"`
+	Control   string `json:"control"`
+	Name      string `json:"name"`
+	Findings  int    `json:"findings"`
+	Open      int    `json:"open"`
+	Highest   string `json:"highest,omitempty"`
 }
 
 type CategoryCount struct {
@@ -215,6 +230,7 @@ func prepareDocument(kind string, in Input) *Document {
 		}
 		return doc.Priorities[i].Category < doc.Priorities[j].Category
 	})
+	doc.Compliance = buildCompliance(findings)
 	return doc
 }
 

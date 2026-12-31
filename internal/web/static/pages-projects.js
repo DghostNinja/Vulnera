@@ -1,4 +1,5 @@
 import {
+  aiWarningBanner,
   api, h, pageHeader, breadcrumb, card, dataList, emptyState, errorState, loadingState,
   toast, selectEl, fmtInt, fmtRisk, fmtTimestamp, fmtDurationMs, fmtNumber1,
   statusChip, severityChip, labelEngine, labelStatus, truncate, confirmModal,
@@ -573,6 +574,7 @@ export async function renderNewScan(root, ctx) {
   h('div', { class: 'field' }, h('label', {}, 'Intensity'), intensitySel),
   h('div', { class: 'field' }, h('label', {}, 'Auth profile'), authTypeSel),
   authFieldsHost,
+  aiWarningBanner(),
   h('label', { class: 'checkbox-row full', for: 'scan-ai' }, aiCheck, 'Enable AI assistance'),
   h('label', { class: 'checkbox-row full', for: 'scan-tools' }, toolsCheck, 'Use installed external tools'),
   formError,

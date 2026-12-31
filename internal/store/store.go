@@ -195,6 +195,10 @@ func Open(dataDir string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate extra: %w", err)
 	}
+	if err := s.ensureAutomationSchema(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate automation: %w", err)
+	}
 	return s, nil
 }
 
@@ -348,6 +352,7 @@ func (s *Store) DeleteProject(id string) error {
 		{`DELETE FROM investigations WHERE project_id=?`, 1},
 		{`DELETE FROM reports WHERE project_id=?`, 1},
 		{`DELETE FROM project_members WHERE project_id=?`, 1},
+		{`DELETE FROM schedules WHERE project_id=?`, 1},
 		{`DELETE FROM projects WHERE id=?`, 1},
 	}
 	for _, st := range stmts {

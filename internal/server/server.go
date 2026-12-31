@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"vulnera/internal/ai"
-	"vulnera/internal/engine/tools"
 	"vulnera/internal/chat"
 	"vulnera/internal/config"
+	"vulnera/internal/engine/tools"
 	"vulnera/internal/keys"
 	"vulnera/internal/model"
 	"vulnera/internal/store"
@@ -49,6 +49,7 @@ type Server struct {
 	stderr    io.Writer
 	mux       *http.ServeMux
 	staticFS  fs.FS
+	schedStop chan struct{}
 }
 
 func New(opts Options) (*Server, error) {
@@ -113,6 +114,12 @@ func New(opts Options) (*Server, error) {
 		return nil, fmt.Errorf("bootstrap admin: %w", err)
 	}
 	s.jobs = newJobManager(st, s.config, func() *ai.Router { return s.router }, opts.Workers)
+	s.jobs.onComplete = func(scanID string, err error) {
+		if err == nil {
+			s.dispatchAlerts(scanID)
+		}
+	}
+	s.startScheduler()
 	s.mux = http.NewServeMux()
 	s.registerRoutes()
 	return s, nil
@@ -163,6 +170,10 @@ func (s *Server) Router() *ai.Router  { return s.router }
 func (s *Server) Keys() *keys.Manager { return s.keys }
 
 func (s *Server) Close() {
+	if s.schedStop != nil {
+		close(s.schedStop)
+		s.schedStop = nil
+	}
 	if s.jobs != nil {
 		s.jobs.stop()
 		s.jobs.wg.Wait()
@@ -315,6 +326,24 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("GET /api/findings/{id}/events", s.handleFindingEvents)
 	m.HandleFunc("POST /api/findings/{id}/patch", s.handleFindingPatch)
 	m.HandleFunc("POST /api/findings/{id}/ai-review", s.handleFindingAIReview)
+	m.HandleFunc("PATCH /api/findings/{id}/workflow", s.handleFindingWorkflow)
+	m.HandleFunc("POST /api/findings/{id}/workflow", s.handleFindingWorkflow)
+	m.HandleFunc("POST /api/findings/{id}/waiver", s.handleFindingWorkflow)
+	m.HandleFunc("DELETE /api/findings/{id}/waiver", s.handleFindingWorkflow)
+	m.HandleFunc("POST /api/findings/{id}/issue", s.handleFindingIssue)
+	m.HandleFunc("POST /api/findings/{id}/replay", s.handleFindingReplayProof)
+
+	m.HandleFunc("GET /api/schedules", s.handleListSchedules)
+	m.HandleFunc("POST /api/schedules", s.handleSaveSchedule)
+	m.HandleFunc("PATCH /api/schedules/{id}", s.handleSaveSchedule)
+	m.HandleFunc("DELETE /api/schedules/{id}", s.handleDeleteSchedule)
+
+	m.HandleFunc("GET /api/webhooks", s.handleListWebhooks)
+	m.HandleFunc("POST /api/webhooks", s.handleSaveWebhook)
+	m.HandleFunc("PATCH /api/webhooks/{id}", s.handleSaveWebhook)
+	m.HandleFunc("DELETE /api/webhooks/{id}", s.handleDeleteWebhook)
+	m.HandleFunc("POST /api/webhooks/{id}/test", s.handleTestWebhook)
+	m.HandleFunc("GET /api/webhooks/deliveries", s.handleListWebhookDeliveries)
 
 	m.HandleFunc("GET /api/dashboard", s.handleDashboard)
 	m.HandleFunc("GET /api/reports", s.handleListReports)

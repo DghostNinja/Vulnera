@@ -49,17 +49,19 @@ type AIConfig struct {
 	MaxTokens                int                         `yaml:"max_tokens" json:"max_tokens"`
 	TimeoutSec               int                         `yaml:"timeout_sec" json:"timeout_sec"`
 	AuditEnabled             bool                        `yaml:"audit_enabled" json:"audit_enabled"`
+	MonthlyBudgetUSD         float64                     `yaml:"monthly_budget_usd" json:"monthly_budget_usd"`
 }
 
 type ScanDefaults struct {
-	Concurrency  int      `yaml:"concurrency" json:"concurrency"`
-	MaxFileBytes int64    `yaml:"max_file_bytes" json:"max_file_bytes"`
-	Excludes     []string `yaml:"excludes" json:"excludes"`
-	Intensity    string   `yaml:"intensity" json:"intensity"`
-	MaxRequests  int      `yaml:"max_requests" json:"max_requests"`
-	TimeoutSec   int      `yaml:"timeout_sec" json:"timeout_sec"`
-	FailOn       string   `yaml:"fail_on" json:"fail_on"`
-	UseTools     bool     `yaml:"use_tools" json:"use_tools"`
+	Concurrency  int            `yaml:"concurrency" json:"concurrency"`
+	MaxFileBytes int64          `yaml:"max_file_bytes" json:"max_file_bytes"`
+	Excludes     []string       `yaml:"excludes" json:"excludes"`
+	Intensity    string         `yaml:"intensity" json:"intensity"`
+	MaxRequests  int            `yaml:"max_requests" json:"max_requests"`
+	TimeoutSec   int            `yaml:"timeout_sec"`
+	SLADays      map[string]int `yaml:"sla_days,omitempty" json:"sla_days,omitempty"`
+	FailOn       string         `yaml:"fail_on" json:"fail_on"`
+	UseTools     bool           `yaml:"use_tools" json:"use_tools"`
 }
 
 type BenchmarkConfig struct {

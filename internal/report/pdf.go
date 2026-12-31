@@ -555,6 +555,9 @@ func (b *pdfBuilder) drawSummary() {
 		b.y += 6
 	}
 
+	// Compliance mapping
+	b.drawCompliance()
+
 	// Top concerns table for executive
 	if doc.Kind != KindTechnical {
 		b.subHeading("Top concerns")
@@ -807,6 +810,23 @@ func (b *pdfBuilder) drawFinding(f *model.Finding, idx int) {
 		b.y += panelH + 10
 	}
 
+	if f.Proof != nil {
+		b.drawProofBlock(f.Proof)
+	}
+	if f.DueDate != nil || f.Waiver != nil || f.IssueURL != "" {
+		b.subHeading("Remediation tracking")
+		if f.DueDate != nil {
+			b.text(pdfML+10, b.y+9, "Due date: "+f.DueDate.Format("02 Jan 2006"), "F1", 8.6, ink)
+			b.y += 13
+		}
+		if f.Waiver != nil {
+			b.paragraphAt(pdfML+10, "Accepted risk until "+f.Waiver.Until.Format("02 Jan 2006")+": "+f.Waiver.Reason, "F1", 8.6, ink, pdfContentW-20, 12)
+		}
+		if f.IssueURL != "" {
+			b.paragraphAt(pdfML+10, "Tracking issue: "+f.IssueURL, "F1", 8.6, ink, pdfContentW-20, 12)
+		}
+		b.y += 3
+	}
 	if f.Description != "" {
 		b.subHeading("Description")
 		b.paragraph(f.Description, "F1", 9.3, ink, pdfContentW, 13)
@@ -1148,4 +1168,87 @@ func (b *pdfBuilder) serialize() []byte {
 	}
 	fmt.Fprintf(&out, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objects)+1, xrefOffset)
 	return out.Bytes()
+}
+
+// drawCompliance renders the OWASP Top 10 alignment table in the summary.
+func (b *pdfBuilder) drawCompliance() {
+	doc := b.doc
+	if len(doc.Compliance) == 0 {
+		return
+	}
+	b.subHeading("Compliance mapping")
+	b.paragraph("Heuristic mapping of findings to OWASP Top 10 2021 categories for reporting. This is a coverage indicator, not a certification or audit opinion.", "F1", 8.1, rgbFromRGB(0.35, 0.39, 0.45), pdfContentW, 11.5)
+	b.y += 2
+	// table header
+	cols := []struct {
+		t string
+		w float64
+	}{{"Control", 58}, {"Category", pdfContentW - 58 - 58 - 46 - 60}, {"Findings", 58}, {"Open", 46}, {"Highest", 60}}
+	header := func() {
+		b.ensure(22)
+		b.fillRect(pdfML, b.y, pdfContentW, 16, b.accent)
+		x := pdfML
+		for _, c := range cols {
+			b.text(x+5, b.y+11, strings.ToUpper(c.t), "F2", 6.9, pdfRGB{1, 1, 1})
+			x += c.w
+		}
+		b.y += 16
+	}
+	header()
+	for i, row := range doc.Compliance {
+		if b.room() < 20 {
+			b.addPage(false)
+			header()
+		}
+		y0 := b.y
+		if i%2 == 1 {
+			b.fillRect(pdfML, y0, pdfContentW, 16, rgbFromRGB(0.972, 0.977, 0.985))
+		}
+		b.text(pdfML+5, y0+11, row.Control, "F2", 7.6, b.accent)
+		nameLines := wrapText(row.Name, "F1", 7.8, cols[1].w-8)
+		name := row.Name
+		if len(nameLines) > 0 {
+			name = nameLines[0]
+		}
+		b.text(pdfML+cols[0].w+4, y0+11, name, "F1", 7.8, rgbFromRGB(0.11, 0.15, 0.2))
+		b.text(pdfML+cols[0].w+cols[1].w+5, y0+11, fmt.Sprintf("%d", row.Findings), "F2", 7.8, rgbFromRGB(0.11, 0.15, 0.2))
+		b.text(pdfML+cols[0].w+cols[1].w+cols[2].w+5, y0+11, fmt.Sprintf("%d", row.Open), "F1", 7.8, rgbFromRGB(0.11, 0.15, 0.2))
+		high := "none"
+		if row.Highest != "" {
+			high = strings.ToUpper(row.Highest)
+		}
+		b.text(pdfML+cols[0].w+cols[1].w+cols[2].w+cols[3].w+4, y0+11, high, "F2", 7.2, rgbFromHex(severityColor(strings.ToLower(high))))
+		b.line(pdfML, y0+16, pdfW-pdfMR, y0+16, 0.4, rgbFromRGB(0.88, 0.9, 0.93))
+		b.y = y0 + 16
+	}
+	b.y += 12
+}
+
+// drawProofBlock renders the reproduction proof for an HTTP finding.
+func (b *pdfBuilder) drawProofBlock(p *model.Proof) {
+	b.subHeading("Reproduction proof")
+	state := "OBSERVED"
+	col := rgbFromRGB(0.42, 0.27, 0.06)
+	if p.Reproduced {
+		state = "REPRODUCED"
+		col = rgbFromRGB(0.12, 0.32, 0.21)
+	}
+	b.ensure(40)
+	b.text(pdfML+2, b.y+9, state, "F2", 8, col)
+	line := fmt.Sprintf("%s %s", p.Method, p.URL)
+	if p.StatusCode > 0 {
+		line += fmt.Sprintf("  ->  HTTP %d", p.StatusCode)
+	}
+	if p.DurationMS > 0 {
+		line += fmt.Sprintf("  (%d ms)", p.DurationMS)
+	}
+	b.paragraphAt(pdfML+84, line, "F3", 7.6, rgbFromRGB(0.2, 0.27, 0.36), pdfContentW-90, 11)
+	b.y += 4
+	if p.ResponseExcerpt != "" {
+		b.drawCodeBlock(p.ResponseExcerpt, false)
+	}
+	if p.Replayable {
+		b.paragraphAt(pdfML+2, "Safe GET request, replayable from the finding page.", "F1", 7.8, rgbFromRGB(0.35, 0.39, 0.45), pdfContentW-4, 11)
+		b.y += 2
+	}
 }

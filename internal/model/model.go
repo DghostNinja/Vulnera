@@ -208,6 +208,57 @@ type Finding struct {
 	CreatedAt       time.Time      `json:"created_at"`
 	UpdatedAt       time.Time      `json:"updated_at"`
 	BaselineDelta   string         `json:"baseline_delta,omitempty"` // new | existing | fixed
+	DueDate         *time.Time     `json:"due_date,omitempty"`
+	Waiver          *Waiver        `json:"waiver,omitempty"`
+	IssueURL        string         `json:"issue_url,omitempty"`
+	IssueNumber     int            `json:"issue_number,omitempty"`
+	IssueProvider   string         `json:"issue_provider,omitempty"`
+	Proof           *Proof         `json:"proof,omitempty"`
+}
+
+// Waiver records accepted risk on a finding until an expiry date. Waived
+// findings stay visible but are excluded from alerts and SLA breach counts
+// while the waiver is active.
+type Waiver struct {
+	Reason     string    `json:"reason"`
+	Until      time.Time `json:"until"`
+	AcceptedBy string    `json:"accepted_by,omitempty"`
+	AcceptedAt time.Time `json:"accepted_at"`
+}
+
+// ActiveWaiver reports whether the finding has an unexpired accepted-risk
+// waiver at the given time.
+func (f *Finding) ActiveWaiver(now time.Time) bool {
+	if f == nil || f.Waiver == nil || f.Waiver.Until.IsZero() {
+		return false
+	}
+	return now.Before(f.Waiver.Until)
+}
+
+// Overdue reports whether an open finding is past its remediation due date.
+func (f *Finding) Overdue(now time.Time) bool {
+	if f == nil || f.DueDate == nil || f.DueDate.IsZero() {
+		return false
+	}
+	if f.Status == StatusFixed || f.Status == StatusRejected || f.ActiveWaiver(now) {
+		return false
+	}
+	return now.After(*f.DueDate)
+}
+
+// Proof holds the reproduced evidence for a finding: the safe request that was
+// replayed, the observed response summary and timing. It is only populated for
+// findings that can be reproduced (DAST and API checks).
+type Proof struct {
+	Reproduced      bool      `json:"reproduced"`
+	Method          string    `json:"method,omitempty"`
+	URL             string    `json:"url,omitempty"`
+	StatusCode      int       `json:"status_code,omitempty"`
+	DurationMS      int64     `json:"duration_ms,omitempty"`
+	ResponseExcerpt string    `json:"response_excerpt,omitempty"`
+	Request         string    `json:"request,omitempty"`
+	CheckedAt       time.Time `json:"checked_at,omitempty"`
+	Replayable      bool      `json:"replayable,omitempty"`
 }
 
 // ComputeFingerprint builds a stable identity for a finding so the same issue
@@ -241,6 +292,7 @@ type Summary struct {
 	EnginesSkipped   []string       `json:"engines_skipped,omitempty"`
 	ToolIntegrations []string       `json:"tool_integrations,omitempty"`
 	Errors           []string       `json:"errors,omitempty"`
+	Waived           int            `json:"waived,omitempty"`
 }
 
 // RiskScore is a 0-100 posture number: higher means more risk. It weighs
@@ -284,6 +336,7 @@ type ScanConfig struct {
 	Intensity      string            `json:"intensity,omitempty"` // light | standard | thorough
 	MaxFileBytes   int64             `json:"max_file_bytes,omitempty"`
 	IncludeTests   bool              `json:"include_tests,omitempty"`
+	DiffBase       string            `json:"diff_base,omitempty"`
 }
 
 type DASTAuth struct {
@@ -580,4 +633,39 @@ func Now() time.Time { return time.Now().UTC() }
 
 func NewID(prefix string) string {
 	return prefix + "_" + hex.EncodeToString([]byte(randomHex(10)))
+}
+
+// Schedule triggers a scan on an interval for a project.
+type Schedule struct {
+	ID              string     `json:"id"`
+	ProjectID       string     `json:"project_id"`
+	Name            string     `json:"name,omitempty"`
+	IntervalMinutes int        `json:"interval_minutes"`
+	Types           []string   `json:"types"`
+	AI              bool       `json:"ai,omitempty"`
+	UseTools        bool       `json:"use_tools,omitempty"`
+	Enabled         bool       `json:"enabled"`
+	LastRunAt       *time.Time `json:"last_run_at,omitempty"`
+	NextRunAt       *time.Time `json:"next_run_at,omitempty"`
+	LastScanID      string     `json:"last_scan_id,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+// Webhook is an outbound alert destination. Types: generic, slack, discord,
+// telegram, email. Secret is write-only and never returned by the API.
+type Webhook struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Type       string     `json:"type"`
+	URL        string     `json:"url,omitempty"`
+	Secret     string     `json:"-"`
+	SecretSet  bool       `json:"secret_set,omitempty"`
+	ChatID     string     `json:"chat_id,omitempty"`
+	Events     []string   `json:"events"`
+	Enabled    bool       `json:"enabled"`
+	LastStatus string     `json:"last_status,omitempty"`
+	LastSentAt *time.Time `json:"last_sent_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }

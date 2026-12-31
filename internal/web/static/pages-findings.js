@@ -1079,6 +1079,130 @@ export async function renderFindingDetail(root, ctx, id) {
   actionsBody.appendChild(h('div', { class: 'section-label' }, 'AI triage'));
   actionsBody.appendChild(aiReviewBtn);
   actionsBody.appendChild(h('div', { class: 'hint' }, 'Asks the configured model to check this finding for false positives using redacted code context. The model can reject a clear false positive; it never confirms a finding.'));
+  actionsBody.appendChild(h('div', { class: 'divider' }));
+  actionsBody.appendChild(h('div', { class: 'section-label' }, 'Reproduction proof'));
+  if (f.proof) {
+    const p = f.proof;
+    const stateText = p.reproduced ? 'Reproduced' : 'Observed';
+    let line = `${p.method || 'GET'} ${p.url || ''}`;
+    if (p.status_code) line += ` -> HTTP ${p.status_code}`;
+    if (p.duration_ms) line += ` (${p.duration_ms} ms)`;
+    actionsBody.appendChild(h('div', { class: 'chip-row' },
+      h('span', { class: `chip ${p.reproduced ? 'status-confirmed' : 'status-potential'}` }, stateText),
+      h('span', { class: 'cell-sub break' }, p.checked_at ? `checked ${fmtTimestamp(p.checked_at)}` : ''),
+    ));
+    actionsBody.appendChild(h('div', { class: 'cell-sub break mono' }, line));
+    if (p.response_excerpt) {
+      actionsBody.appendChild(h('pre', { class: 'code-block' }, p.response_excerpt));
+    }
+    if (p.replayable) {
+      const replayBtn = h('button', { class: 'btn btn-secondary', type: 'button', disabled: !canWrite }, 'Replay proof');
+      replayBtn.addEventListener('click', async () => {
+        replayBtn.disabled = true;
+        replayBtn.textContent = 'Replaying...';
+        try {
+          const res = await api(`/api/findings/${encodeURIComponent(id)}/replay`, { method: 'POST' });
+          toast(res.reproduced ? `Reproduced: HTTP ${res.proof.status_code}` : `Observed again: HTTP ${res.proof.status_code}`, res.reproduced ? 'success' : 'info');
+          ctx.refresh();
+        } catch (err) {
+          replayBtn.disabled = false;
+          replayBtn.textContent = 'Replay proof';
+          toast(err.message || 'Could not replay proof.', 'error');
+        }
+      });
+      actionsBody.appendChild(h('div', { class: 'btn-row' }, replayBtn));
+      actionsBody.appendChild(h('div', { class: 'hint' }, 'Re-sends the recorded safe GET request and records the response status and timing.'));
+    } else {
+      actionsBody.appendChild(h('div', { class: 'hint' }, 'This proof is observed from the original scan. Only safe GET requests can be replayed automatically.'));
+    }
+  } else {
+    actionsBody.appendChild(h('div', { class: 'hint' }, 'No HTTP reproduction proof is recorded for this finding (only DAST and API findings carry one).'));
+  }
+
+  actionsBody.appendChild(h('div', { class: 'divider' }));
+  actionsBody.appendChild(h('div', { class: 'section-label' }, 'Remediation tracking'));
+  if (f.waiver) {
+    actionsBody.appendChild(h('div', { class: 'chip-row' },
+      h('span', { class: 'chip status-potential' }, `Risk accepted until ${String(f.waiver.until || '').slice(0, 10)}`),
+    ));
+    actionsBody.appendChild(h('div', { class: 'cell-sub break' }, `Reason: ${f.waiver.reason || ''}${f.waiver.accepted_by ? ` (${f.waiver.accepted_by})` : ''}`));
+    if (canWrite) {
+      const revokeBtn = h('button', { class: 'btn btn-secondary btn-small', type: 'button' }, 'Revoke waiver');
+      revokeBtn.addEventListener('click', async () => {
+        revokeBtn.disabled = true;
+        try {
+          await api(`/api/findings/${encodeURIComponent(id)}/waiver`, { method: 'DELETE' });
+          toast('Risk waiver revoked.', 'success');
+          ctx.refresh();
+        } catch (err) {
+          revokeBtn.disabled = false;
+          toast(err.message || 'Could not revoke waiver.', 'error');
+        }
+      });
+      actionsBody.appendChild(h('div', { class: 'btn-row' }, revokeBtn));
+    }
+  } else {
+    actionsBody.appendChild(h('div', { class: 'hint' }, 'No accepted-risk waiver. Active waivers stop alerting and gate failures until they expire.'));
+  }
+  const dueInput = h('input', { type: 'date', value: f.due_date ? String(f.due_date).slice(0, 10) : '', disabled: !canWrite, 'aria-label': 'Due date' });
+  const dueBtn = h('button', { class: 'btn btn-secondary btn-small', type: 'button', disabled: !canWrite }, 'Save due date');
+  dueBtn.addEventListener('click', async () => {
+    dueBtn.disabled = true;
+    try {
+      await api(`/api/findings/${encodeURIComponent(id)}/workflow`, { method: 'PATCH', body: { due_date: dueInput.value } });
+      toast(dueInput.value ? `Due date set to ${dueInput.value}.` : 'Due date cleared.', 'success');
+      ctx.refresh();
+    } catch (err) {
+      dueBtn.disabled = false;
+      toast(err.message || 'Could not save due date.', 'error');
+    }
+  });
+  actionsBody.appendChild(h('div', { class: 'field' }, h('label', {}, 'Remediation due date'), dueInput));
+  actionsBody.appendChild(h('div', { class: 'btn-row' }, dueBtn));
+  if (!f.waiver && canWrite) {
+    const untilInput = h('input', { type: 'date', 'aria-label': 'Waiver expiry' });
+    const reasonInput = h('input', { type: 'text', placeholder: 'Why is this risk accepted?', 'aria-label': 'Waiver reason' });
+    const waiverBtn = h('button', { class: 'btn btn-secondary btn-small', type: 'button' }, 'Accept risk until date');
+    waiverBtn.addEventListener('click', async () => {
+      if (!untilInput.value || !reasonInput.value.trim()) {
+        toast('Expiry date and reason are required for a waiver.', 'error');
+        return;
+      }
+      waiverBtn.disabled = true;
+      try {
+        await api(`/api/findings/${encodeURIComponent(id)}/waiver`, { method: 'POST', body: { waiver_until: untilInput.value, waiver_reason: reasonInput.value.trim() } });
+        toast('Risk accepted with expiry.', 'success');
+        ctx.refresh();
+      } catch (err) {
+        waiverBtn.disabled = false;
+        toast(err.message || 'Could not record waiver.', 'error');
+      }
+    });
+    actionsBody.appendChild(h('div', { class: 'field' }, h('label', {}, 'Waiver expiry'), untilInput));
+    actionsBody.appendChild(h('div', { class: 'field' }, h('label', {}, 'Waiver reason'), reasonInput));
+    actionsBody.appendChild(h('div', { class: 'btn-row' }, waiverBtn));
+  }
+  if (f.issue_url) {
+    actionsBody.appendChild(h('div', { class: 'hint' }, 'Tracking issue: ', h('a', { href: f.issue_url, target: '_blank', rel: 'noopener noreferrer' }, f.issue_url)));
+  } else if (canWrite) {
+    const issueBtn = h('button', { class: 'btn btn-secondary', type: 'button' }, 'Create GitHub issue');
+    issueBtn.addEventListener('click', async () => {
+      issueBtn.disabled = true;
+      issueBtn.textContent = 'Creating...';
+      try {
+        const res = await api(`/api/findings/${encodeURIComponent(id)}/issue`, { method: 'POST', body: {} });
+        toast(`Issue #${res.issue_number} created.`, 'success');
+        ctx.refresh();
+      } catch (err) {
+        issueBtn.disabled = false;
+        issueBtn.textContent = 'Create GitHub issue';
+        toast(err.message || 'Could not create issue.', 'error');
+      }
+    });
+    actionsBody.appendChild(h('div', { class: 'btn-row' }, issueBtn));
+    actionsBody.appendChild(h('div', { class: 'hint' }, 'Uses the project GitHub repository and the server GITHUB_TOKEN environment variable.'));
+  }
+
   if (!canWrite) {
     actionsBody.appendChild(h('div', { class: 'hint' }, 'Status and assignment changes require analyst or admin.'));
   }

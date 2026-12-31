@@ -6,6 +6,9 @@ Everything runs locally. Your source code never leaves your machine unless you, 
 
 New to security tooling? That is fine. This page walks through everything you need to start using Vulnera. For a longer step-by-step guide with screenshots (installing, creating users, getting an AI key, enabling AI review), see the [illustrated user guide](doc/docs.md).
 
+
+> **AI data warning:** Vulnera does **not** control where your codebase or findings go once they are sent to a cloud or third-party AI provider, or how that provider stores, logs, exposes or trains on them. Redaction reduces risk but is not a guarantee. If your source code is sensitive or you cannot accept that exposure, use a local AI model (Ollama or a local OpenAI-compatible server) or your own self-hosted model or gateway instead. External AI providers stay off until an admin explicitly enables them and approves data sharing.
+
 ![Overview](doc/img/02-overview.png)
 
 ## What you get
@@ -17,8 +20,8 @@ New to security tooling? That is fine. This page walks through everything you ne
 - **Web and API testing (DAST / API security)**: checks a URL you own or a host you are allowed to test, safe and non-destructive. API checks can read an OpenAPI spec and look for auth and access control issues.
 - **Verification**: each finding is re-checked and labelled. Only real evidence makes a finding "Confirmed".
 - **Threat modelling**: builds a threat model (STRIDE) for each project from the code, with a graph of assets, entry points, data stores and controls.
-- **AI (optional)**: connect Ollama, a local model server, or an external API such as OpenCode Go with DeepSeek. AI can review findings for false positives and draft investigation notes. It can only downgrade a finding to Rejected, never confirm one. All requests are redacted first and logged.
-- **Reports and CI**: export JSON, SARIF, CSV, Markdown, HTML, XML or PDF. The HTML and PDF reports are styled, client-ready documents with a cover page, executive summary, charts, remediation priorities and full technical findings under your organisation's name and colour. Use the CLI in pipelines too.
+- **AI (optional)**: start with the local options (Ollama or a local OpenAI-compatible server) so code never leaves your machine, or connect your own self-hosted model or gateway. External APIs such as OpenCode Go with DeepSeek are also supported but send data to a third party you do not control; see the AI data warning above. AI can review findings for false positives and draft investigation notes. It can only downgrade a finding to Rejected, never confirm one. All requests are redacted first and logged. A monthly AI budget cap can block external spend while leaving local models working.
+- **Reports and CI**: export JSON, SARIF, CSV, Markdown, HTML, XML, PDF or a CycloneDX SBOM, with OWASP Top 10 compliance mapping in reports. The HTML and PDF reports are styled, client-ready documents with a cover page, executive summary, charts, remediation priorities and full technical findings under your organisation's name and colour. Use the CLI in pipelines too.
 - **Dashboard**: a web interface with projects, scans, findings, filters, bulk actions, threat models, AI chat, audit log and settings.
 
 ## Install and start
@@ -161,6 +164,14 @@ Use one service at a time on a data volume. The tools image targets linux/amd64.
 - **Forgot the admin password**: if this is a fresh install with no admin yet, start again with `VULNERA_ADMIN_PASSWORD`. Otherwise ask another admin to create a new admin account.
 - **Port already in use**: start with another address, for example `--addr 127.0.0.1:8081`.
 - **Trivy slow on first run**: it is downloading its vulnerability database.
+
+## Automation, triage and proof
+
+- **Proof-based confirmation**: DAST and API findings carry reproduction proof (request, response excerpt, HTTP status, timing). Safe GET proofs can be replayed from the finding page to confirm they still reproduce.
+- **Pull-request scanning**: `vulnera scan . --diff-base origin/main --pr owner/repo#123 --fail-on high` scans only changed lines, posts inline GitHub review comments, and fails the gate only on new or changed findings. CI/CD page includes a ready GitHub Actions workflow.
+- **Triage workflow**: findings get SLA due dates by severity, can be assigned, accepted-risk waived with an expiry date, and pushed to GitHub Issues in one click. Waived findings stop alerting and gate failures until expiry.
+- **Scheduled scans and alerts**: schedule recurring scans per project from Settings, and send alerts through generic HMAC-signed webhooks, Slack, Discord, Telegram or email. Events: `scan.completed`, `finding.new_high`.
+- **AI budget cap**: optional monthly USD limit for external AI providers only. Local providers keep working when the cap is hit.
 
 ## Known limits
 

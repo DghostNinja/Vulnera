@@ -1,4 +1,5 @@
 import {
+  aiWarningBanner,
   api, h, pageHeader, card, emptyState, errorState, loadingState, selectEl, toast,
   confirmModal, fmtTimestamp, fmtInt, fmtDurationMs, truncate, labelStatus, labelEngine,
   statusChip,
@@ -300,6 +301,7 @@ export async function renderChat(root, ctx, sessionId) {
 
   root.replaceChildren(
     pageHeader('AI chat', 'Ask the configured provider about findings, scans, and remediation. Replies come from the provider and are never fabricated.'),
+    aiWarningBanner(),
     h('div', { class: 'stack' }, controls, h('div', { class: 'chat-layout' }, sessionsPanel, chatPanel)),
   );
 }
@@ -454,6 +456,7 @@ export async function renderAnalysis(root, ctx) {
     })();
 
   root.replaceChildren(
+    aiWarningBanner(),
     pageHeader('AI analysis', 'Investigation state per scan, AI audit log, and provider availability.', [
       h('button', { class: 'btn btn-secondary', type: 'button', onClick: () => ctx.refresh() }, 'Refresh'),
     ]),

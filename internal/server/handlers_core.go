@@ -14,8 +14,8 @@ import (
 
 	"vulnera/internal/benchmark"
 	"vulnera/internal/engine/sca"
-	"vulnera/internal/importer"
 	"vulnera/internal/engine/tools"
+	"vulnera/internal/importer"
 	"vulnera/internal/model"
 	"vulnera/internal/remediate"
 	"vulnera/internal/report"
@@ -436,6 +436,7 @@ type createScanRequest struct {
 	Cookies        map[string]string `json:"cookies"`
 	ProtectedPaths []string          `json:"protected_paths"`
 	FailOn         string            `json:"fail_on"`
+	DiffBase       string            `json:"diff_base"`
 	Config         *model.ScanConfig `json:"config"`
 }
 
@@ -528,6 +529,9 @@ func (s *Server) handleCreateScan(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.FailOn != "" {
 		cfg.FailOn = req.FailOn
+	}
+	if req.DiffBase != "" {
+		cfg.DiffBase = req.DiffBase
 	}
 	if cfg.Path == "" {
 		cfg.Path = project.Path

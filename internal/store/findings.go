@@ -85,6 +85,17 @@ func (s *Store) UpsertFindings(projectID, scanID string, found []model.Finding) 
 				f.FirstSeen = old.FirstSeen
 				f.CreatedAt = old.CreatedAt
 				f.Patch = old.Patch
+				// Preserve triage workflow state across rescans.
+				f.Waiver = old.Waiver
+				if old.DueDate != nil {
+					f.DueDate = old.DueDate
+				}
+				f.IssueURL = old.IssueURL
+				f.IssueNumber = old.IssueNumber
+				f.IssueProvider = old.IssueProvider
+				if f.Proof == nil {
+					f.Proof = old.Proof
+				}
 				if old.Status == model.StatusFixed {
 					// Regression: previously fixed issue is back.
 					f.Status = model.StatusPotential

@@ -421,6 +421,17 @@ func (r *Router) Complete(ctx context.Context, req Request) (Response, error) {
 			})
 			continue
 		}
+		if r.isExternal(pcfg) && cfg.AI.MonthlyBudgetUSD > 0 && r.store != nil {
+			spent := r.store.AISpendThisMonth()
+			if spent >= cfg.AI.MonthlyBudgetUSD {
+				lastErr = fmt.Errorf("monthly AI budget exceeded: spent $%.2f of $%.2f limit; local providers still allowed", spent, cfg.AI.MonthlyBudgetUSD)
+				r.recordAudit(model.AIAuditEntry{
+					Provider: name, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task,
+					Redactions: redactions, Error: lastErr.Error(), External: true,
+				})
+				continue
+			}
+		}
 		modelName := modelFor(cfg, pcfg, req.Task, req.Model)
 		attempt := prepared
 		attempt.Model = modelName
@@ -522,6 +533,17 @@ func (r *Router) Stream(ctx context.Context, req Request, out chan<- string) (Re
 				Redactions: redactions, Error: ferr.Error(), External: r.isExternal(pcfg),
 			})
 			continue
+		}
+		if r.isExternal(pcfg) && cfg.AI.MonthlyBudgetUSD > 0 && r.store != nil {
+			spent := r.store.AISpendThisMonth()
+			if spent >= cfg.AI.MonthlyBudgetUSD {
+				lastErr = fmt.Errorf("monthly AI budget exceeded: spent $%.2f of $%.2f limit; local providers still allowed", spent, cfg.AI.MonthlyBudgetUSD)
+				r.recordAudit(model.AIAuditEntry{
+					Provider: name, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task,
+					Redactions: redactions, Error: lastErr.Error(), External: true,
+				})
+				continue
+			}
 		}
 		modelName := modelFor(cfg, pcfg, req.Task, req.Model)
 		attempt := prepared

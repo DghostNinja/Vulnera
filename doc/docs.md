@@ -1,5 +1,7 @@
 # Vulnera user guide
 
+> **AI data warning:** Vulnera cannot control where your codebase or findings go after they are sent to a cloud or third-party AI provider, or how that provider stores, logs, exposes or trains on them. Redaction lowers risk but is not a guarantee. For sensitive code use a local AI model (Ollama or local OpenAI-compatible server) or your own self-hosted model or gateway. External providers are off until an admin enables them and approves data sharing.
+
 Vulnera is an application security platform you run yourself. It scans source code, dependencies, infrastructure files, web targets and APIs, verifies what it finds, explains how to fix it, and lets an AI model you choose help with investigation and false-positive review.
 
 This guide covers the everyday tasks: signing in, creating users, adding code, running scans, enabling AI, and reading results. Every screenshot is from the running product.
@@ -214,6 +216,16 @@ Open **AI chat** in the sidebar. Pick a provider and model, optionally attach a 
 ![Threat modelling](img/04-threat-model.png)
 
 Vulnera builds a STRIDE model from repository evidence: detected stack and frameworks, discovered routes, auth checks near each route, data stores and external integrations, and security controls found in code. You get a system graph with trust boundaries, risk summed by STRIDE category, a threat register with evidence and mitigations, observed controls, gaps and the entry point list. It regenerates automatically after server scans; use **Regenerate model** to refresh on demand.
+
+## 9b. Automation, triage and proof
+
+- **Reproduction proof**: DAST and API findings store the safe request, response excerpt, HTTP status and timing. Open a finding and use **Replay proof** to resend a safe GET request and re-check the result.
+- **Triage workflow**: on any finding you can set a due date (new findings get one from the severity SLA: critical 7 days, high 14, medium 30, low 90), accept risk with a waiver that expires on a chosen date, and create a GitHub issue. Waived findings do not trigger alerts or fail gates until the waiver expires.
+- **Scheduled scans**: in Settings add a schedule per project (every N minutes, scan types, AI and tools toggles). The server runs due schedules automatically.
+- **Alert webhooks**: in Settings add channels. Generic webhooks are signed with `X-Vulnera-Signature: sha256=...` using your secret. Slack, Discord and Telegram use their incoming webhook URLs (Telegram also needs a chat id). Email uses an `smtp://user:pass@host:port?to=you@example.com` URL. Use **Test** to send a test message. Events: `scan.completed` and `finding.new_high`.
+- **AI budget**: set a monthly USD cap for external providers; local providers keep working when the cap is reached.
+- **Pull-request scanning in CI**: `vulnera scan . --diff-base origin/main --pr owner/repo#123 --fail-on high` scans only changed lines, posts inline GitHub comments and gates only on changed findings.
+- **SBOM and compliance**: the Reports page can generate a CycloneDX SBOM JSON, and HTML/PDF reports include an OWASP Top 10 compliance mapping.
 
 ## 10. Reports, CI/CD and CLI
 

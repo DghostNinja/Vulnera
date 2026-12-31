@@ -265,6 +265,9 @@ pre{margin:0 0 10px;padding:12px 14px;background:#0f172a;color:#e2e8f0;border-ra
 	// Methodology callout
 	b.WriteString("<div class=\"callout\"><strong>Methodology.</strong> The assessment combined automated source review, dependency and infrastructure checks, independent verification of each finding, and optional AI-assisted review. Findings are ranked by severity and mapped to CWE identifiers where available. Only findings supported by deterministic evidence are marked confirmed. Severity counts include all findings reported by this scan.</div>\n")
 
+	// Compliance mapping
+	writeHTMLCompliance(&b, doc)
+
 	// Baseline comparison
 	if doc.Baseline != nil && doc.Baseline.Summary != nil {
 		b.WriteString("<div class=\"section\"><h3>Comparison with baseline</h3>\n<div class=\"panel soft\">\n")
@@ -416,6 +419,43 @@ func writeHTMLFinding(b *strings.Builder, doc *Document, f *model.Finding, idx i
 	}
 	b.WriteString("</div>\n")
 
+	if f.Proof != nil {
+		b.WriteString("<h4>Reproduction proof</h4>\n<div class=\"callout\">")
+		state := "Observed, not reproduced"
+		cls := "st-potential"
+		if f.Proof.Reproduced {
+			state = "Reproduced"
+			cls = "st-confirmed"
+		}
+		fmt.Fprintf(b, "<p><span class=\"st-chip %s\">%s</span> <span class=\"loc\">%s %s</span>", cls, esc(state), esc(f.Proof.Method), esc(f.Proof.URL))
+		if f.Proof.StatusCode > 0 {
+			fmt.Fprintf(b, " returned HTTP %d", f.Proof.StatusCode)
+		}
+		if f.Proof.DurationMS > 0 {
+			fmt.Fprintf(b, " in %d ms", f.Proof.DurationMS)
+		}
+		b.WriteString("</p>")
+		if f.Proof.ResponseExcerpt != "" {
+			fmt.Fprintf(b, "<pre>%s</pre>", esc(f.Proof.ResponseExcerpt))
+		}
+		if f.Proof.Replayable {
+			b.WriteString("<p class=\"sub\">Safe GET request, replayable from the finding page.</p>")
+		}
+		b.WriteString("</div>\n")
+	}
+	if f.DueDate != nil || f.Waiver != nil || f.IssueURL != "" {
+		b.WriteString("<h4>Remediation tracking</h4>\n<div class=\"facts\">\n")
+		if f.DueDate != nil {
+			fmt.Fprintf(b, "<div class=\"f\"><div class=\"k\">Due date</div><div class=\"v\">%s</div></div>\n", esc(f.DueDate.Format("02 Jan 2006")))
+		}
+		if f.Waiver != nil {
+			fmt.Fprintf(b, "<div class=\"f\"><div class=\"k\">Risk waiver</div><div class=\"v\">Accepted until %s: %s</div></div>\n", esc(f.Waiver.Until.Format("02 Jan 2006")), esc(f.Waiver.Reason))
+		}
+		if f.IssueURL != "" {
+			fmt.Fprintf(b, "<div class=\"f\"><div class=\"k\">Issue</div><div class=\"v\">%s</div></div>\n", esc(f.IssueURL))
+		}
+		b.WriteString("</div>\n")
+	}
 	if f.Description != "" {
 		b.WriteString("<h4>Description</h4>\n<p>" + esc(f.Description) + "</p>\n")
 	}
@@ -539,4 +579,23 @@ func writeHTMLRemediation(b *strings.Builder, text string) {
 		}
 	}
 	closeList()
+}
+
+// writeHTMLCompliance renders the OWASP Top 10 alignment table.
+func writeHTMLCompliance(b *strings.Builder, doc *Document) {
+	if len(doc.Compliance) == 0 {
+		return
+	}
+	esc := html.EscapeString
+	b.WriteString("<div class=\"section\"><h3>Compliance mapping</h3>\n")
+	b.WriteString("<p class=\"sub\">Heuristic mapping of findings to OWASP Top 10 2021 categories for reporting. This is a coverage indicator, not a certification or audit opinion.</p>\n")
+	b.WriteString("<div class=\"tbl-wrap\"><table><thead><tr><th style=\"width:90px\">Control</th><th>Category</th><th style=\"width:80px\">Findings</th><th style=\"width:70px\">Open</th><th style=\"width:90px\">Highest</th></tr></thead><tbody>\n")
+	for _, row := range doc.Compliance {
+		sev := "<span class=\"sub\">none</span>"
+		if row.Highest != "" {
+			sev = fmt.Sprintf("<span class=\"sev-badge\" style=\"background:%s\">%s</span>", severityColor(row.Highest), strings.ToUpper(row.Highest))
+		}
+		fmt.Fprintf(b, "<tr><td class=\"mono\">%s</td><td>%s</td><td>%d</td><td>%d</td><td>%s</td></tr>\n", esc(row.Control), esc(row.Name), row.Findings, row.Open, sev)
+	}
+	b.WriteString("</tbody></table></div>\n</div>\n")
 }

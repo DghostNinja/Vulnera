@@ -22,10 +22,11 @@ func mustProjectFindings(st *store.Store, projectID string) []model.Finding {
 }
 
 type jobManager struct {
-	store    *store.Store
-	cfgFn    func() *config.Config
-	routerFn func() *ai.Router
-	queue    chan string
+	store      *store.Store
+	cfgFn      func() *config.Config
+	routerFn   func() *ai.Router
+	queue      chan string
+	onComplete func(scanID string, err error)
 
 	mu       sync.Mutex
 	contexts map[string]context.Context
@@ -147,6 +148,9 @@ func (jm *jobManager) runScan(scanID string) {
 		Store: jm.store, ProjectID: sc.ProjectID, ScanID: sc.ID,
 		AllowNetwork: true,
 	}
+	if cfg := jm.cfgFn(); cfg != nil {
+		opts.SLADays = cfg.Scan.SLADays
+	}
 	if sc.Config.AI {
 		if cfg := jm.cfgFn(); cfg != nil {
 			if router := jm.routerFn(); router != nil && router.HasUsableProvider() {
@@ -175,5 +179,8 @@ func (jm *jobManager) runScan(scanID string) {
 			cur.FinishedAt = &now
 			_ = jm.store.UpdateScan(cur)
 		}
+	}
+	if jm.onComplete != nil {
+		jm.onComplete(scanID, runErr)
 	}
 }

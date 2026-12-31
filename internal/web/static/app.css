@@ -953,3 +953,35 @@ input[type="color"] { width: 40px; height: 32px; padding: 2px; background: var(-
   .seg-tabs { width: 100%; }
   .seg-tab { flex: 1 1 auto; }
 }
+
+
+/* AI data warning banner: readable, responsive, never squashed */
+.ai-warning {
+  border: 1px solid #d9a441;
+  border-left: 4px solid #b45309;
+  background: #fff8e6;
+  color: #3b2a05;
+  border-radius: 4px;
+  padding: 12px 14px;
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  font-family: inherit;
+  max-width: 100%;
+}
+.ai-warning-title {
+  font-weight: 700;
+  font-size: 13px;
+  margin-bottom: 4px;
+  color: #7c3f06;
+}
+.ai-warning-body {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.form-grid > .ai-warning,
+.stack > .ai-warning { width: 100%; }
+@media (max-width: 640px) {
+  .ai-warning { padding: 10px 12px; font-size: 13px; border-radius: 4px; margin-bottom: 12px; }
+  .ai-warning-title { font-size: 13px; }
+}

@@ -1,6 +1,6 @@
 import {
   api, h, pageHeader, card, emptyState, errorState, loadingState, selectEl, toast,
-  confirmModal, copyText, fmtTimestamp, fmtInt,
+  confirmModal, copyText, fmtTimestamp, fmtInt, aiWarningBanner,
 } from './common.js';
 
 function formField(id, labelText, control, hint) {
@@ -750,6 +750,9 @@ export async function renderSettings(root, ctx) {
   let tokensData;
   let keysData = { keys: [] };
   let usersData = { users: [] };
+  let schedulesData = { schedules: [] };
+  let projectsData = { projects: [] };
+  let webhooksData = { webhooks: [], deliveries: [] };
   try {
     const results = await Promise.all([
       api('/api/settings'),
@@ -757,12 +760,18 @@ export async function renderSettings(root, ctx) {
       api('/api/tokens').catch(() => ({ tokens: [] })),
       isAdmin ? api('/api/keys').catch(() => ({ keys: [] })) : Promise.resolve({ keys: [] }),
       isAdmin ? api('/api/users').catch(() => ({ users: [] })) : Promise.resolve({ users: [] }),
+      api('/api/schedules').catch(() => ({ schedules: [] })),
+      api('/api/projects').catch(() => ({ projects: [] })),
+      isAdmin ? api('/api/webhooks').catch(() => ({ webhooks: [], deliveries: [] })) : Promise.resolve({ webhooks: [], deliveries: [] }),
     ]);
     settings = results[0];
     providersData = results[1];
     tokensData = results[2];
     keysData = results[3];
     usersData = results[4];
+    schedulesData = results[5] || { schedules: [] };
+    projectsData = results[6] || { projects: [] };
+    webhooksData = results[7] || { webhooks: [], deliveries: [] };
   } catch (err) {
     if (!ctx.alive()) return;
     root.replaceChildren(
@@ -779,9 +788,20 @@ export async function renderSettings(root, ctx) {
   root.replaceChildren(
     pageHeader('Settings', 'AI providers, BYOK keys, personal access tokens, branding, scan defaults, and users.'),
     h('div', { class: 'stack' },
-      card('AI providers', aiSection.node, {
-        subtitle: 'External providers require both toggles before use.',
+      card('AI providers', h('div', { class: 'stack-sm' }, aiWarningBanner(), aiSection.node), {
+        subtitle: 'External providers require both toggles before use. Local models keep code on this machine.',
       }),
+      card('AI budget', renderBudgetSection(settings, isAdmin), {
+        subtitle: 'Monthly cap for external provider spend. Local providers are never blocked.',
+      }),
+      card('Scheduled scans', renderSchedulesSection(schedulesData.schedules || [], projectsData.projects || [], ctx), {
+        subtitle: 'Run scans automatically on an interval and alert on new high and critical findings.',
+      }),
+      isAdmin
+        ? card('Alert webhooks', renderWebhooksSection(webhooksData.webhooks || [], webhooksData.deliveries || [], ctx), {
+          subtitle: 'Send scan and new-finding alerts to generic webhooks, Slack, Discord, Telegram or email.',
+        })
+        : card('Alert webhooks', emptyState('Webhook settings require the admin role.', true)),
       card('BYOK keys', renderKeysSection(ctx, keysData.keys || []), {
         subtitle: 'Write-only provider keys encrypted at rest. Only metadata and the last four characters are shown.',
       }),
@@ -827,4 +847,233 @@ export async function renderUsersPage(root, ctx) {
     ]),
     card('Users', buildUsersSection(users, ctx), { subtitle: `${fmtInt(users.length)} users` }),
   );
+}
+
+
+function renderBudgetSection(settings, isAdmin) {
+  const current = Number((settings && settings.ai && settings.ai.monthly_budget_usd) || 0);
+  const input = h('input', { type: 'number', min: '0', step: '0.01', id: 'ai-budget', value: String(current), disabled: !isAdmin });
+  const btn = h('button', { class: 'btn btn-primary', type: 'button', disabled: !isAdmin }, 'Save budget');
+  const error = h('div', { class: 'form-error', role: 'alert', hidden: true });
+  btn.addEventListener('click', async () => {
+    const value = Number(input.value);
+    if (!Number.isFinite(value) || value < 0) {
+      error.textContent = 'Enter a budget of 0 or more (0 disables the cap).';
+      error.hidden = false;
+      return;
+    }
+    btn.disabled = true;
+    error.hidden = true;
+    try {
+      await api('/api/settings', { method: 'PUT', body: { ai: { monthly_budget_usd: value } } });
+      toast(value === 0 ? 'AI budget cap disabled.' : `AI monthly budget set to $${value.toFixed(2)}.`, 'success');
+    } catch (err) {
+      error.textContent = err.message || 'Could not save budget.';
+      error.hidden = false;
+    } finally {
+      btn.disabled = !isAdmin;
+    }
+  });
+  return h('div', { class: 'stack-sm' },
+    h('div', { class: 'form-grid' },
+      h('div', { class: 'field' }, h('label', { for: 'ai-budget' }, 'Monthly budget (USD, 0 = no cap)'), input,
+        h('div', { class: 'hint' }, 'Applies to external providers only. When the cap is reached, external calls are blocked and local providers still work.')),
+      h('div', { class: 'field' }, h('label', {}, '\u00a0'), h('div', { class: 'btn-row' }, btn)),
+    ),
+    error,
+  );
+}
+
+function renderSchedulesSection(schedules, projects, ctx) {
+  const canWrite = ctx.canWrite();
+  const host = h('div', { class: 'stack-sm' });
+  if (!schedules.length) {
+    host.appendChild(emptyState('No scheduled scans yet.', true));
+  } else {
+    const rows = schedules.map((sch) => {
+      const proj = projects.find((p) => p.id === sch.project_id);
+      const del = h('button', { class: 'btn btn-danger btn-small', type: 'button', disabled: !canWrite }, 'Delete');
+      del.addEventListener('click', () => {
+        confirmModal('Delete schedule', `Delete schedule "${sch.name || sch.id}"?`, 'Delete', async () => {
+          try {
+            await api(`/api/schedules/${encodeURIComponent(sch.id)}`, { method: 'DELETE' });
+            toast('Schedule deleted.', 'success');
+            ctx.refresh();
+          } catch (err) {
+            toast(err.message || 'Could not delete schedule.', 'error');
+          }
+        });
+      });
+      const next = sch.next_run_at ? fmtTimestamp(sch.next_run_at) : 'paused';
+      return h('tr', {},
+        h('td', {}, h('div', { class: 'cell-main' }, sch.name || 'Scheduled scan'), h('div', { class: 'cell-sub' }, `${proj ? proj.name : sch.project_id} / ${(sch.types || []).join(', ')}`)),
+        h('td', {}, `every ${fmtInt(sch.interval_minutes)} min`),
+        h('td', {}, sch.enabled ? 'enabled' : 'disabled'),
+        h('td', { class: 'nowrap' }, next),
+        h('td', {}, del),
+      );
+    });
+    const thead = h('thead', {}, h('tr', {}, h('th', {}, 'Schedule'), h('th', {}, 'Interval'), h('th', {}, 'State'), h('th', {}, 'Next run'), h('th', {}, '')));
+    host.appendChild(h('div', { class: 'table-wrap' }, h('table', { class: 'data-table' }, thead, h('tbody', {}, rows))));
+  }
+  if (!canWrite) return host;
+  const projectSel = selectEl(
+    projects.length ? projects.map((p) => ({ value: p.id, label: p.name || p.id })) : [{ value: '', label: 'No projects' }],
+    projects.length ? projects[0].id : '', null, { id: 'sch-project', 'aria-label': 'Project' },
+  );
+  const nameInput = h('input', { type: 'text', id: 'sch-name', placeholder: 'Nightly scan' });
+  const intervalInput = h('input', { type: 'number', id: 'sch-interval', min: '5', value: '1440' });
+  const typesInput = h('input', { type: 'text', id: 'sch-types', value: 'sast,secrets,sca,iac' });
+  const aiCheck = h('input', { type: 'checkbox', id: 'sch-ai' });
+  const toolsCheck = h('input', { type: 'checkbox', id: 'sch-tools' });
+  const enabledCheck = h('input', { type: 'checkbox', id: 'sch-enabled', checked: true });
+  const saveBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Add schedule');
+  const error = h('div', { class: 'form-error full', role: 'alert', hidden: true });
+  saveBtn.addEventListener('click', async () => {
+    const interval = Number(intervalInput.value);
+    if (!projectSel.value) { error.textContent = 'Create a project first.'; error.hidden = false; return; }
+    if (!Number.isFinite(interval) || interval < 5) { error.textContent = 'Interval must be at least 5 minutes.'; error.hidden = false; return; }
+    const types = typesInput.value.split(',').map((t) => t.trim()).filter(Boolean);
+    saveBtn.disabled = true;
+    error.hidden = true;
+    try {
+      await api('/api/schedules', { method: 'POST', body: {
+        project_id: projectSel.value, name: nameInput.value.trim(), interval_minutes: interval,
+        types, ai: aiCheck.checked, use_tools: toolsCheck.checked, enabled: enabledCheck.checked,
+      } });
+      toast('Schedule saved.', 'success');
+      ctx.refresh();
+    } catch (err) {
+      error.textContent = err.message || 'Could not save schedule.';
+      error.hidden = false;
+      saveBtn.disabled = false;
+    }
+  });
+  host.appendChild(h('div', { class: 'divider' }));
+  host.appendChild(h('div', { class: 'section-label' }, 'Add schedule'));
+  host.appendChild(h('div', { class: 'form-grid' },
+    formField('sch-project', 'Project', projectSel),
+    formField('sch-name', 'Name', nameInput),
+    formField('sch-interval', 'Every N minutes', intervalInput),
+    formField('sch-types', 'Scan types', typesInput),
+    h('label', { class: 'checkbox-row', for: 'sch-ai' }, aiCheck, 'Enable AI'),
+    h('label', { class: 'checkbox-row', for: 'sch-tools' }, toolsCheck, 'Use tools'),
+    h('label', { class: 'checkbox-row', for: 'sch-enabled' }, enabledCheck, 'Enabled'),
+    error,
+    h('div', { class: 'btn-row full' }, saveBtn),
+  ));
+  return host;
+}
+
+function renderWebhooksSection(webhooks, deliveries, ctx) {
+  const host = h('div', { class: 'stack-sm' });
+  if (!webhooks.length) {
+    host.appendChild(emptyState('No alert webhooks configured yet.', true));
+  } else {
+    const rows = webhooks.map((wh) => {
+      const testBtn = h('button', { class: 'btn btn-secondary btn-small', type: 'button' }, 'Test');
+      testBtn.addEventListener('click', async () => {
+        testBtn.disabled = true;
+        testBtn.textContent = 'Sending...';
+        try {
+          const res = await api(`/api/webhooks/${encodeURIComponent(wh.id)}/test`, { method: 'POST' });
+          if (res && res.ok) {
+            toast(`Test sent (${res.status}).`, 'success');
+          } else {
+            toast(`Test failed: ${(res && (res.error || res.status)) || 'unknown error'}`, 'error');
+          }
+          ctx.refresh();
+        } catch (err) {
+          toast(err.message || 'Could not send test alert.', 'error');
+          testBtn.disabled = false;
+          testBtn.textContent = 'Test';
+        }
+      });
+      const delBtn = h('button', { class: 'btn btn-danger btn-small', type: 'button' }, 'Delete');
+      delBtn.addEventListener('click', () => {
+        confirmModal('Delete webhook', `Delete alert channel "${wh.name}"?`, 'Delete', async () => {
+          try {
+            await api(`/api/webhooks/${encodeURIComponent(wh.id)}`, { method: 'DELETE' });
+            toast('Webhook deleted.', 'success');
+            ctx.refresh();
+          } catch (err) {
+            toast(err.message || 'Could not delete webhook.', 'error');
+          }
+        });
+      });
+      return h('tr', {},
+        h('td', {}, h('div', { class: 'cell-main' }, wh.name), h('div', { class: 'cell-sub' }, `${wh.type} / ${wh.url}`)),
+        h('td', {}, (wh.events || []).join(', ')),
+        h('td', {}, wh.enabled ? 'enabled' : 'disabled'),
+        h('td', {}, wh.last_status || 'never sent', wh.last_sent_at ? h('div', { class: 'cell-sub' }, fmtTimestamp(wh.last_sent_at)) : null),
+        h('td', { class: 'nowrap' }, h('div', { class: 'btn-row' }, testBtn, delBtn)),
+      );
+    });
+    const thead = h('thead', {}, h('tr', {}, h('th', {}, 'Channel'), h('th', {}, 'Events'), h('th', {}, 'State'), h('th', {}, 'Last delivery'), h('th', {}, '')));
+    host.appendChild(h('div', { class: 'table-wrap' }, h('table', { class: 'data-table' }, thead, h('tbody', {}, rows))));
+  }
+  const typeSel = selectEl([
+    { value: 'generic', label: 'Generic JSON webhook (HMAC signed)' },
+    { value: 'slack', label: 'Slack incoming webhook' },
+    { value: 'discord', label: 'Discord webhook' },
+    { value: 'telegram', label: 'Telegram bot' },
+    { value: 'email', label: 'Email (SMTP)' },
+  ], 'generic', null, { id: 'wh-type', 'aria-label': 'Webhook type' });
+  const nameInput = h('input', { type: 'text', id: 'wh-name', placeholder: 'Security alerts' });
+  const urlInput = h('input', { type: 'url', id: 'wh-url', placeholder: 'https://example.com/hooks/vulnera' });
+  const secretInput = h('input', { type: 'password', id: 'wh-secret', placeholder: 'Optional HMAC secret or SMTP password in URL', autocomplete: 'new-password' });
+  const chatInput = h('input', { type: 'text', id: 'wh-chat', placeholder: 'Telegram chat id (telegram only)' });
+  const eventsInput = h('input', { type: 'text', id: 'wh-events', value: 'scan.completed,finding.new_high' });
+  const enabledCheck = h('input', { type: 'checkbox', id: 'wh-enabled', checked: true });
+  const saveBtn = h('button', { class: 'btn btn-primary', type: 'button' }, 'Add webhook');
+  const error = h('div', { class: 'form-error full', role: 'alert', hidden: true });
+  saveBtn.addEventListener('click', async () => {
+    if (!nameInput.value.trim() || !urlInput.value.trim()) {
+      error.textContent = 'Name and URL are required.';
+      error.hidden = false;
+      return;
+    }
+    saveBtn.disabled = true;
+    error.hidden = true;
+    try {
+      await api('/api/webhooks', { method: 'POST', body: {
+        name: nameInput.value.trim(), type: typeSel.value, url: urlInput.value.trim(),
+        secret: secretInput.value, chat_id: chatInput.value.trim(),
+        events: eventsInput.value.split(',').map((e) => e.trim()).filter(Boolean),
+        enabled: enabledCheck.checked,
+      } });
+      toast('Webhook saved.', 'success');
+      ctx.refresh();
+    } catch (err) {
+      error.textContent = err.message || 'Could not save webhook.';
+      error.hidden = false;
+      saveBtn.disabled = false;
+    }
+  });
+  host.appendChild(h('div', { class: 'divider' }));
+  host.appendChild(h('div', { class: 'section-label' }, 'Add alert channel'));
+  host.appendChild(h('div', { class: 'form-grid' },
+    formField('wh-type', 'Type', typeSel),
+    formField('wh-name', 'Name', nameInput),
+    formField('wh-url', 'URL', urlInput, 'Slack, Discord and Telegram use their incoming webhook URL. Email uses smtp://user:pass@host:port?to=security@example.com'),
+    formField('wh-secret', 'Secret', secretInput, 'Generic webhooks are signed with X-Vulnera-Signature: sha256=... Leave blank to keep an existing secret.'),
+    formField('wh-chat', 'Chat ID', chatInput),
+    formField('wh-events', 'Events', eventsInput, 'Comma separated: scan.completed, finding.new_high'),
+    h('label', { class: 'checkbox-row', for: 'wh-enabled' }, enabledCheck, 'Enabled'),
+    error,
+    h('div', { class: 'btn-row full' }, saveBtn),
+  ));
+  if (deliveries.length) {
+    host.appendChild(h('div', { class: 'section-label' }, 'Recent deliveries'));
+    host.appendChild(h('div', { class: 'table-wrap' }, h('table', { class: 'data-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Time'), h('th', {}, 'Event'), h('th', {}, 'Status'), h('th', {}, 'Error'))),
+      h('tbody', {}, deliveries.slice(0, 10).map((d) => h('tr', {},
+        h('td', { class: 'nowrap' }, fmtTimestamp(d.created_at)),
+        h('td', {}, d.event || ''),
+        h('td', {}, d.status || ''),
+        h('td', { class: 'break' }, d.error || ''),
+      ))),
+    )));
+  }
+  return host;
 }

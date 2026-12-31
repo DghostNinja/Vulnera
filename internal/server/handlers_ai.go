@@ -515,16 +515,16 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 type aiProviderPatch struct {
-	Type            *string  `json:"type"`
-	BaseURL         *string  `json:"base_url"`
-	Model           *string  `json:"model"`
-	FastModel       *string  `json:"fast_model"`
-	APIKeyEnv       *string  `json:"api_key_env"`
-	External        *bool    `json:"external"`
-	MaxContext      *int     `json:"max_context"`
-	TimeoutSec      *int     `json:"timeout_sec"`
-	InputCostPer1M  *float64 `json:"input_cost_per_1m"`
-	OutputCostPer1M *float64 `json:"output_cost_per_1m"`
+	Type            *string            `json:"type"`
+	BaseURL         *string            `json:"base_url"`
+	Model           *string            `json:"model"`
+	FastModel       *string            `json:"fast_model"`
+	APIKeyEnv       *string            `json:"api_key_env"`
+	External        *bool              `json:"external"`
+	MaxContext      *int               `json:"max_context"`
+	TimeoutSec      *int               `json:"timeout_sec"`
+	InputCostPer1M  *float64           `json:"input_cost_per_1m"`
+	OutputCostPer1M *float64           `json:"output_cost_per_1m"`
 	Headers         *map[string]string `json:"headers"`
 }
 
@@ -615,6 +615,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		if v, ok := patch["audit_enabled"]; ok {
 			_ = json.Unmarshal(v, &next.AI.AuditEnabled)
 		}
+		if v, ok := patch["monthly_budget_usd"]; ok {
+			_ = json.Unmarshal(v, &next.AI.MonthlyBudgetUSD)
+		}
 		if v, ok := patch["routing"]; ok {
 			var routing map[string]string
 			if err := json.Unmarshal(v, &routing); err == nil {
@@ -644,14 +647,15 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if body, exists := raw["scan"]; exists {
 		var patch struct {
-			Concurrency  *int     `json:"concurrency"`
-			MaxFileBytes *int64   `json:"max_file_bytes"`
-			Excludes     []string `json:"excludes"`
-			Intensity    *string  `json:"intensity"`
-			MaxRequests  *int     `json:"max_requests"`
-			TimeoutSec   *int     `json:"timeout_sec"`
-			FailOn       *string  `json:"fail_on"`
-			UseTools     *bool    `json:"use_tools"`
+			Concurrency  *int           `json:"concurrency"`
+			MaxFileBytes *int64         `json:"max_file_bytes"`
+			Excludes     []string       `json:"excludes"`
+			Intensity    *string        `json:"intensity"`
+			MaxRequests  *int           `json:"max_requests"`
+			TimeoutSec   *int           `json:"timeout_sec"`
+			FailOn       *string        `json:"fail_on"`
+			UseTools     *bool          `json:"use_tools"`
+			SLADays      map[string]int `json:"sla_days"`
 		}
 		if err := json.Unmarshal(body, &patch); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid scan settings")
@@ -680,6 +684,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if patch.UseTools != nil {
 			next.Scan.UseTools = *patch.UseTools
+		}
+		if patch.SLADays != nil {
+			next.Scan.SLADays = patch.SLADays
 		}
 	}
 	if body, exists := raw["branding"]; exists {

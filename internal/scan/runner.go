@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"vulnera/internal/ai"
@@ -19,6 +20,7 @@ import (
 	"vulnera/internal/fileutil"
 	"vulnera/internal/investigate"
 	"vulnera/internal/model"
+	"vulnera/internal/prscan"
 	"vulnera/internal/remediate"
 	"vulnera/internal/store"
 	"vulnera/internal/triage"
@@ -53,6 +55,7 @@ type Options struct {
 	Progress     func(Progress)
 	AI           *ai.Router
 	AIUser       string
+	SLADays      map[string]int
 }
 
 type Result struct {
@@ -309,9 +312,24 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		progress(Progress{Stage: "triage", Findings: len(verified), Overall: 0.86})
 	}
 
+	// Pull-request scoped scanning: keep findings in changed lines only when a
+	// diff base is configured.
+	if strings.TrimSpace(opts.Config.DiffBase) != "" {
+		if sc, derr := prscan.ChangedLines(opts.Root, opts.Config.DiffBase); derr != nil {
+			warnings = append(warnings, fmt.Sprintf("pr scan: %v (reporting all findings)", derr))
+		} else {
+			inScope, outScope := prscan.Filter(verified, sc)
+			verified = inScope
+			warnings = append(warnings, fmt.Sprintf("pr scan: %d changed files, %d findings in changed code, %d pre-existing findings outside diff scope hidden", len(sc.Files), len(inScope), len(outScope)))
+		}
+	}
+
 	// Remediation guidance and patches.
 	remediate.GenerateAll(verified, opts.Root)
 	progress(Progress{Stage: "remediate", Findings: len(verified), Overall: 0.9})
+
+	// Due dates from the severity SLA policy and reproduction proof for HTTP findings.
+	applyWorkflowDefaults(verified, opts.SLADays, start)
 
 	// Persist findings and scan completion.
 	finished := time.Now()

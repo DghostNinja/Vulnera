@@ -16,6 +16,7 @@ const FORMATS = [
   { value: 'html', label: 'HTML' },
   { value: 'xml', label: 'XML' },
   { value: 'pdf', label: 'PDF' },
+  { value: 'sbom', label: 'SBOM (CycloneDX JSON)' },
 ];
 
 function kindLabel(kind) {
@@ -31,6 +32,7 @@ function formatLabel(format) {
   if (f === 'html') return 'HTML';
   if (f === 'xml') return 'XML';
   if (f === 'pdf') return 'PDF';
+  if (f === 'sbom') return 'SBOM (CycloneDX)';
   return f || 'n/a';
 }
 
@@ -143,7 +145,7 @@ export async function renderReports(root, ctx) {
   }
 
   root.replaceChildren(
-    pageHeader('Reports', 'Generate executive and technical reports in JSON, SARIF, CSV, Markdown, HTML, XML, or PDF.'),
+    pageHeader('Reports', 'Generate executive and technical reports in JSON, SARIF, CSV, Markdown, HTML, XML, PDF, or a CycloneDX SBOM.'),
     h('div', { class: 'stack' },
       card('Generate report', scans.length === 0
         ? h('div', { class: 'stack-sm' },
