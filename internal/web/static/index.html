@@ -9,7 +9,25 @@
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 </head>
 <body>
+<div id="boot-view" class="boot-view" role="status" aria-live="polite" aria-label="Loading Vulnera">
+  <div class="boot-glow" aria-hidden="true"></div>
+  <div class="boot-mark">
+    <span class="boot-ring" aria-hidden="true"></span>
+    <img class="boot-logo" src="/logo.svg" alt="" aria-hidden="true">
+  </div>
+  <div class="boot-word">Vulnera</div>
+  <div class="boot-status">Booting security workspace<span class="boot-dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></div>
+</div>
+
 <div id="login-view" class="login-view" hidden>
+  <div class="login-bg" aria-hidden="true">
+    <img class="login-bg-logo bg-one" src="/logo.svg" alt="">
+    <img class="login-bg-logo bg-two" src="/logo.svg" alt="">
+    <img class="login-bg-logo bg-three" src="/logo.svg" alt="">
+    <span class="login-bg-orb orb-one"></span>
+    <span class="login-bg-orb orb-two"></span>
+    <span class="login-bg-grid"></span>
+  </div>
   <div class="login-card">
     <div class="login-brand"><img class="brand-logo" src="/logo.svg" alt="" aria-hidden="true"><span>Vulnera</span></div>
     <p class="login-sub">Application security testing platform</p>

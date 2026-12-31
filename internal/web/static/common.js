@@ -427,7 +427,11 @@ export function emptyState(message, compact = false) {
 }
 
 export function loadingState(message = 'Loading.') {
-  return h('div', { class: 'loading' }, message);
+  return h('div', { class: 'loading loading-rich', role: 'status', 'aria-live': 'polite' },
+    h('img', { class: 'loading-logo', src: '/logo.svg', alt: '', 'aria-hidden': 'true' }),
+    h('span', { class: 'loading-text' }, message),
+    h('span', { class: 'loading-dots', 'aria-hidden': 'true' }, h('i', {}, '.'), h('i', {}, '.'), h('i', {}, '.')),
+  );
 }
 
 export function errorState(message, retryFn) {

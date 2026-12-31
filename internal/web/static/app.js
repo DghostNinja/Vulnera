@@ -61,6 +61,7 @@ const NAV_SECTIONS = [
   },
 ];
 
+const bootView = document.getElementById('boot-view');
 const loginView = document.getElementById('login-view');
 const appView = document.getElementById('app-view');
 const loginForm = document.getElementById('login-form');
@@ -390,7 +391,12 @@ async function route() {
   }
 }
 
+function hideBoot() {
+  if (bootView) bootView.hidden = true;
+}
+
 function showLogin(message) {
+  hideBoot();
   if (appView) appView.hidden = true;
   if (loginView) loginView.hidden = false;
   if (loginForm) loginForm.reset();
@@ -413,6 +419,7 @@ function showLogin(message) {
 
 function showApp(user) {
   state.user = user;
+  hideBoot();
   if (loginView) loginView.hidden = true;
   if (appView) appView.hidden = false;
   if (userName) userName.textContent = user.display_name || user.username || '';
