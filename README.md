@@ -53,14 +53,15 @@ This image (about 1.1 GB) also bundles semgrep, gitleaks, trivy, checkov and osv
 
 Trivy needs a vulnerability database (about 157 MB compressed, 2 GB extracted). The image does not bake it in. Either let Trivy download it on the first online scan (can be slow), or supply a cache:
 
-    docker volume create vulnera-trivy
-    # one-time online populate (slow on low bandwidth links)
-    docker run --rm -v vulnera-trivy:/opt/trivy-cache --entrypoint trivy vulnera:tools image --download-db-only
+    # one-time populate: either download it inside the image, or load an
+    # already-downloaded trivy-db.tar.gz / extracted directory
+    scripts/setup-trivy-db.sh --download
+    scripts/setup-trivy-db.sh /path/to/trivy-db.tar.gz
     # then run with the cache mounted; the adapter detects it and runs offline
     docker run -d --name vulnera -p 127.0.0.1:8080:8080 -v vulnera-data:/data \
-      -v vulnera-trivy:/opt/trivy-cache -e VULNERA_ADMIN_PASSWORD=change-me vulnera:tools
+      -v vulnera-trivy:/opt/trivy-cache:ro -e VULNERA_ADMIN_PASSWORD=change-me vulnera:tools
 
-When `/opt/trivy-cache/db/trivy.db` and `metadata.json` exist, Vulnera automatically adds `--skip-db-update --offline-scan` so trivy never stalls on the network.
+When `/opt/trivy-cache/db/trivy.db` and `metadata.json` exist, Vulnera automatically adds `--skip-db-update --skip-java-db-update --offline-scan` so trivy never stalls on the network. The Compose tools profile already mounts the `vulnera-trivy` volume at `/opt/trivy-cache`; populate it once with `scripts/setup-trivy-db.sh`.
 
 ZAP is not bundled in the image. Vulnera talks to a ZAP daemon over its REST API (native, no zap-cli needed). Start a daemon and point `ZAP_API_URL` at it:
 

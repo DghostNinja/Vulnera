@@ -27,7 +27,9 @@ services:
       VULNERA_USE_TOOLS: "true"
     volumes:
       - vulnera-data:/data
+      - vulnera-trivy:/opt/trivy-cache:ro
     restart: unless-stopped
 
 volumes:
   vulnera-data:
+  vulnera-trivy:
