@@ -1,7 +1,7 @@
 import {
   api, h, pageHeader, card, emptyState, errorState, fmtInt, fmtNumber1, fmtPct,
   labelEngine, selectEl, SEVERITY_ORDER, SEVERITY_COLORS, PALETTE,
-  severityChip, truncate, fmtShortDateTime,
+  severityChip, truncate, fmtShortDateTime, fmtDateTime,
 } from './common.js';
 import { barChartHorizontal, groupedBarChart, lineChart, donutChart } from './charts.js';
 
@@ -275,6 +275,28 @@ export async function renderOverview(root, ctx) {
   );
   const hasDependencies = depTotal > 0 || componentItems.length > 0;
 
+  const projectNameMap = new Map(projects.map((p) => [p.id, p.name]));
+  const recentScans = (data.recent_scans || []).slice(0, 6);
+  const scanTime = (sc) => sc.finished_at || sc.started_at || sc.created_at;
+  const recentScansBody = recentScans.length
+    ? h('div', { class: 'recent-scan-list' }, ...recentScans.map((sc) => {
+      const total = Number(sc.summary && sc.summary.total) || 0;
+      return h('a', {
+        class: 'recent-scan-row',
+        href: `#/scans/${encodeURIComponent(sc.id)}`,
+        title: `Open scan ${sc.id}`,
+      },
+      h('div', { class: 'recent-scan-main' },
+        h('div', { class: 'cell-main' }, projectNameMap.get(sc.project_id) || sc.project_id),
+        h('div', { class: 'cell-sub' }, `${(sc.types || []).map((t) => labelEngine(t)).join(', ')} · ${sc.status}`),
+      ),
+      h('div', { class: 'recent-scan-meta' },
+        h('div', { class: 'cell-main' }, `${fmtInt(total)} finding${total === 1 ? '' : 's'}`),
+        h('div', { class: 'cell-sub', title: scanTime(sc) || '' }, fmtDateTime(scanTime(sc))),
+      ));
+    }))
+    : emptyState('No scans yet. Run a scan to see it here with its date and findings.', true);
+
   const cveBody = renderCVEExposure(data.cve, projectQuery);
 
   const projectOptions = [{ value: '', label: 'All projects' }].concat(
@@ -296,6 +318,10 @@ export async function renderOverview(root, ctx) {
     ]),
     kpis,
     h('div', { class: 'overview-summary-grid' }, postureCard, verificationCard),
+    card('Recent scans', recentScansBody, {
+      subtitle: activeProject ? `Latest scans for ${activeProject.name} with when they ran` : 'Latest scans with when they ran and how many findings they produced',
+      className: 'recent-scans-card',
+    }),
     card('CVE exposure', cveBody, {
       subtitle: 'Known CVEs in project dependencies, threat-intel sources, exploit status and remediation',
       className: 'cve-card',

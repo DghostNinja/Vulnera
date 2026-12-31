@@ -1,4 +1,19 @@
-# Vulnera
+<p align="center">
+  <img src="assets/logo.svg" alt="Vulnera logo" width="96" height="96">
+</p>
+
+<h1 align="center">Vulnera</h1>
+
+<p align="center">
+  <strong>Application security testing platform</strong><br>
+  Find, understand and fix security issues in your code, dependencies, infrastructure and live applications.
+</p>
+
+<p align="center">
+  <sub>Runs locally · Your source code stays on your machine unless you explicitly enable an external AI provider</sub>
+</p>
+
+---
 
 Vulnera is an application security tool you run on your own computer. Point it at an application and it looks for security problems in the code, the libraries it uses, the infrastructure files around it, and (optionally) the live website or API. It explains each problem, how to fix it, and helps you stay organised while you fix them.
 
@@ -23,7 +38,7 @@ New to security tooling? That is fine. This page walks through everything you ne
 - **AI (optional)**: start with the local options (Ollama or a local OpenAI-compatible server) so code never leaves your machine, or connect your own self-hosted model or gateway. External APIs such as OpenCode Go with DeepSeek are also supported but send data to a third party you do not control; see the AI data warning above. AI can review findings for false positives and draft investigation notes. It can only downgrade a finding to Rejected, never confirm one. All requests are redacted first and logged. A monthly AI budget cap can block external spend while leaving local models working.
 - **CVE exposure dashboard**: the Overview page has a CVE intelligence card with a severity mix donut chart and a CVEs by project bar chart (stacked by severity), plus unique CVE counts, per-project exposure, vulnerability type/name, severity, affected package and fixed version, intel sources (OSV, NVD, CISA KEV, GitHub Advisory, Trivy DB, built-in SCA), exploit status, and remediation. The same CVE table is included in executive and technical reports.
 - **Reports and CI**: export JSON, SARIF, CSV, Markdown, HTML, XML, PDF or a CycloneDX SBOM, with OWASP Top 10 compliance mapping and CVE exposure in reports. Reports identify the scanned project/codebase (name, repository, path, source ref, scan ID, scan date, scan duration and report generation date) on the cover and headers, download with descriptive file names, and stale reports can be deleted from the Reports table. The Overview and Projects dashboard pages show when each scan last ran. The HTML and PDF reports are styled, client-ready documents with a cover page, executive summary, charts, remediation priorities and full technical findings under your organisation's name and colour. Use the CLI in pipelines too.
-- **Dashboard**: a web interface with projects, scans, findings, filters, bulk actions, threat models, AI chat, audit log and settings.
+- **Dashboard**: a web interface with projects, a plain Recent scans list showing each scan's project, engines, finding count and date, plus findings, filters, bulk actions, threat models, AI chat, audit log and settings.
 
 ## Install and start
 
