@@ -130,9 +130,12 @@ func (jm *jobManager) runScan(scanID string) {
 			log.Printf("scan %s worker recovered from panic: %v", scanID, r)
 			if cur, gerr := jm.store.GetScan(scanID); gerr == nil && (cur.Status == "queued" || cur.Status == "running") {
 				now := model.Now()
-				cur.Status = "failed"
-				cur.Error = "internal scan error (worker recovered)"
-				cur.Stage = "done"
+				stage := cur.Stage
+				if stage == "" {
+					stage = "unknown"
+				}
+				cur.Status = "interrupted"
+				cur.Error = fmt.Sprintf("internal scan error at %s: %v; press Continue to resume from the last saved checkpoint", stage, r)
 				cur.FinishedAt = &now
 				_ = jm.store.UpdateScan(cur)
 			}

@@ -653,7 +653,8 @@ func (s *Server) handleContinueScan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "project access denied")
 		return
 	}
-	if sc.Status != "interrupted" {
+	workerCrash := sc.Status == "failed" && strings.Contains(strings.ToLower(sc.Error), "internal scan error")
+	if sc.Status != "interrupted" && !workerCrash {
 		writeError(w, http.StatusConflict, "only interrupted scans can be continued; use rescan for a finished scan")
 		return
 	}
@@ -1294,6 +1295,10 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.canAccessProject(u, sc.ProjectID) {
 		writeError(w, http.StatusForbidden, "project access denied")
+		return
+	}
+	if sc.Status == "queued" || sc.Status == "running" {
+		writeError(w, http.StatusConflict, "scan is still running; wait until it finishes before generating a report")
 		return
 	}
 	kind, err := report.NormalizeKind(req.Kind)

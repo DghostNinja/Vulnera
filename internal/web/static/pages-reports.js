@@ -44,7 +44,7 @@ export async function renderReports(root, ctx) {
     api('/api/projects').catch(() => ({ projects: [] })),
   ]);
   if (!ctx.alive()) return;
-  const scans = scansData.scans || [];
+  const scans = (scansData.scans || []).filter((s) => s.status !== 'queued' && s.status !== 'running' && !(s.status === 'failed' && !(s.summary && s.summary.total > 0)));
   let reports = reportsData.reports || [];
   const projects = projectsData.projects || [];
   const projectMap = new Map(projects.map((p) => [p.id, p]));
@@ -75,11 +75,11 @@ export async function renderReports(root, ctx) {
         const pname = (p && p.name) || 'Unknown project';
         return {
           value: s.id,
-          label: `${pname} / ${s.id} / ${(s.types || []).map((t) => labelEngine(t)).join(', ')} / ${s.status}`,
+          label: `${pname} / ${s.id} / ${(s.types || []).map((t) => labelEngine(t)).join(', ')} / ${s.status} / ${s.summary && s.summary.total != null ? `${s.summary.total} findings` : 'findings n/a'}`,
         };
       })
       : [{ value: '', label: 'No scans available' }],
-    scans.length ? scans[0].id : '',
+    scans.length ? (scans.find((s) => s.status === 'completed' && s.summary && s.summary.total > 0) || scans[0]).id : '',
     null,
     { id: 'report-scan', 'aria-label': 'Scan' },
   );
@@ -223,7 +223,7 @@ export async function renderReports(root, ctx) {
     h('div', { class: 'stack' },
       card('Generate report', scans.length === 0
         ? h('div', { class: 'stack-sm' },
-          emptyState('No scans yet. Run a scan before generating a report.'),
+          emptyState('No finished scans yet. Wait for a scan to finish before generating a report.'),
           h('div', { class: 'btn-row' }, h('a', { class: 'btn btn-secondary btn-small', href: '#/new-scan' }, 'New scan')))
         : form),
       card('Stored reports', listHost, { subtitle: 'Each row shows the codebase, scan, report kind/format and actions' }),

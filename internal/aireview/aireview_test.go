@@ -402,3 +402,14 @@ func TestCheckpointResumeSkipsCompletedChunksAndDoneMakesNoCalls(t *testing.T) {
 		_ = st1
 	}
 }
+
+func TestSalvageCandidatesHandlesEmptyAndNoBrace(t *testing.T) {
+	for _, in := range []string{"", "   ", "no braces here", "still no json"} {
+		if got := salvageCandidates(in); len(got) != 0 {
+			t.Fatalf("salvageCandidates(%q) = %v, want empty", in, got)
+		}
+	}
+	if got := salvageCandidates(`{"findings":[{"path":"a.py","title":"x"},{"path":"b.py"`); len(got) != 1 {
+		t.Fatalf("complete object should be recovered, got %v", got)
+	}
+}

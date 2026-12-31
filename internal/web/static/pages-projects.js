@@ -9,6 +9,12 @@ import {
 // scanPipeline turns a scan's current stage into ordered steps plus a clear
 // next-step line, so users can see what is running, what comes next, and when
 // everything is complete.
+function canContinueScan(sc) {
+  if (!sc) return false;
+  if (sc.status === 'interrupted') return true;
+  return sc.status === 'failed' && /internal scan error/i.test(sc.error || '');
+}
+
 function scanPipeline(sc) {
   const ai = Boolean(sc && sc.config && sc.config.ai);
   const steps = ai ? ['Engines', 'AI benchmark', 'AI review', 'Finalizing'] : ['Engines', 'Finalizing'];
@@ -27,7 +33,7 @@ function scanPipeline(sc) {
   const stopped = ['failed', 'cancelled', 'canceled', 'error', 'interrupted'].includes(status);
   let next;
   if (completed) next = 'All stages complete';
-  else if (stopped) next = status === 'interrupted' ? `Interrupted at ${steps[idx]} · Continue available` : `Stopped at ${steps[idx]}`;
+  else if (stopped) next = (status === 'interrupted' || canContinueScan(sc)) ? `Interrupted at ${steps[idx]} · Continue available` : `Stopped at ${steps[idx]}`;
   else if (status === 'queued' || stage === 'queued') next = `Queued · Next: ${steps[0]}`;
   else if (stage === 'ai-benchmark') next = 'Next: AI review';
   else if (idx < steps.length - 1) next = `Next: ${steps[idx + 1]}`;
@@ -754,7 +760,7 @@ export async function renderScans(root, ctx) {
           row.appendChild(h('td', { class: 'num' }, sc.summary ? fmtNumber1(sc.summary.risk_score) : 'n/a'));
           row.appendChild(h('td', { class: 'nowrap' }, fmtTimestamp(sc.created_at)));
           const actionCell = h('td', {});
-          if (sc.status === 'interrupted' && ctx.canWrite()) {
+          if (canContinueScan(sc) && ctx.canWrite()) {
             actionCell.appendChild(h('button', {
               class: 'btn btn-primary btn-small', type: 'button',
               style: { marginRight: '6px' },
@@ -902,7 +908,7 @@ export async function renderScanDetail(root, ctx, id) {
           },
         }, 'Cancel scan'));
       }
-      if (sc.status === 'interrupted' && ctx.canWrite()) {
+      if (canContinueScan(sc) && ctx.canWrite()) {
         headerActions.push(h('button', {
           class: 'btn btn-primary', type: 'button',
           title: 'Resume this interrupted scan from its last saved checkpoint',
@@ -969,6 +975,7 @@ export async function renderScanDetail(root, ctx, id) {
         { label: 'Types', value: (sc.types || []).map((t) => labelEngine(t)).join(', ') || 'n/a' },
         { label: 'Status', value: statusChip(sc.status) },
         { label: 'Stage', value: sc.stage || 'n/a' },
+        ...(sc.error ? [{ label: 'Failure reason', value: h('span', { class: 'break' }, sc.error) }] : []),
         { label: 'Target', value: h('span', { class: 'mono break' }, sc.target || 'n/a') },
         { label: 'Path', value: h('span', { class: 'mono break' }, sc.path || 'n/a') },
         { label: 'Trigger', value: sc.trigger === 'app_run' ? 'Live app scan (started automatically)' : (sc.trigger || 'n/a') },
@@ -1039,7 +1046,13 @@ export async function renderScanDetail(root, ctx, id) {
         findingsNode = h('div', { class: 'table-wrap' }, h('table', { class: 'data-table' }, thead, tbody));
       }
 
-      const scanCards = [metrics, card('Pipeline status', scanPipelineStrip(sc), { subtitle: scanPipeline(sc).next })];
+      const scanCards = [metrics];
+      if (sc.error) {
+        const prefix = sc.status === 'cancelled' ? 'Cancelled:' : sc.status === 'failed' ? 'Failed:' : sc.status === 'interrupted' ? 'Interrupted:' : 'Stopped:';
+        scanCards.push(h('div', { class: `alert ${sc.status === 'cancelled' ? 'alert-warning' : 'alert-danger'}`, role: 'alert' },
+          h('strong', {}, prefix), ' ', sc.error));
+      }
+      scanCards.push(card('Pipeline status', scanPipelineStrip(sc), { subtitle: scanPipeline(sc).next }));
       if (sc.ai_usage && sc.ai_usage.calls > 0) {
         const u = sc.ai_usage;
         const usageCell = (label, value, sub) => h('div', { class: 'ai-usage-cell' },

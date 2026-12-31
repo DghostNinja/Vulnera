@@ -666,11 +666,16 @@ func groundCandidate(root, chunkPath string, c rawCandidate, modelName string) (
 // salvageCandidates extracts complete JSON objects from a truncated or noisy
 // findings array. Each object must still parse and pass grounding.
 func salvageCandidates(content string) []rawCandidate {
+	if strings.TrimSpace(content) == "" {
+		return nil
+	}
 	start := strings.Index(content, `"findings"`)
 	if start >= 0 {
 		content = content[start:]
+	} else if brace := strings.Index(content, "{"); brace >= 0 {
+		content = content[brace:]
 	} else {
-		content = content[strings.Index(content, "{"):]
+		return nil
 	}
 	var out []rawCandidate
 	depth := 0
