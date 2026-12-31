@@ -67,6 +67,16 @@ func (s *Server) handleSaveSchedule(w http.ResponseWriter, r *http.Request) {
 			sch = existing
 		}
 	}
+	if sch != nil {
+		if !s.canAccessProject(u, sch.ProjectID) {
+			writeError(w, http.StatusForbidden, "project access denied")
+			return
+		}
+		if p := strings.TrimSpace(req.ProjectID); p != "" && p != sch.ProjectID {
+			writeError(w, http.StatusBadRequest, "schedule project cannot be changed")
+			return
+		}
+	}
 	if sch == nil {
 		if strings.TrimSpace(req.ProjectID) == "" {
 			writeError(w, http.StatusBadRequest, "project_id is required")
@@ -128,8 +138,13 @@ func (s *Server) handleDeleteSchedule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	if _, err := s.store.GetSchedule(id); err != nil {
+	sch, err := s.store.GetSchedule(id)
+	if err != nil {
 		writeError(w, http.StatusNotFound, "schedule not found")
+		return
+	}
+	if !s.canAccessProject(u, sch.ProjectID) {
+		writeError(w, http.StatusForbidden, "project access denied")
 		return
 	}
 	if err := s.store.DeleteSchedule(id); err != nil {

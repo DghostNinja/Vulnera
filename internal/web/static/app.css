@@ -102,6 +102,54 @@ select { padding-right: 24px; }
 input:hover, select:hover, textarea:hover { border-color: var(--border-hover); }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
 input::placeholder, textarea::placeholder { color: var(--text-muted); }
+
+/* File chooser: match the dark theme instead of a bright browser default */
+input[type="file"] {
+  width: 100%;
+  min-width: 0;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+input[type="file"]:hover { border-color: var(--border-hover); }
+input[type="file"]:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-hover);
+  border-radius: 5px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+input[type="file"]::-webkit-file-upload-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-hover);
+  border-radius: 5px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+input[type="file"]::-webkit-file-upload-button:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
 input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; flex-shrink: 0; }
 input[type="color"] { width: 40px; height: 32px; padding: 2px; background: var(--inset); border: 1px solid var(--border); border-radius: 6px; }
 .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 32px; }

@@ -1119,7 +1119,7 @@ func (s *Server) handleListReports(w http.ResponseWriter, r *http.Request) {
 				pid = sc.ProjectID
 			}
 		}
-		if pid == "" || s.canAccessProject(u, pid) {
+		if (pid == "" && u.Role == "admin") || (pid != "" && s.canAccessProject(u, pid)) {
 			rep.ProjectName, rep.ProjectRepo, rep.ProjectPath, rep.ScanTypes = s.reportIdentity(&rep, pid)
 			out = append(out, rep)
 		}
@@ -1250,7 +1250,7 @@ func (s *Server) handleDownloadReport(w http.ResponseWriter, r *http.Request) {
 			pid = sc.ProjectID
 		}
 	}
-	if pid != "" && !s.canAccessProject(u, pid) {
+	if (pid == "" && u.Role != "admin") || (pid != "" && !s.canAccessProject(u, pid)) {
 		writeError(w, http.StatusForbidden, "project access denied")
 		return
 	}
@@ -1337,7 +1337,7 @@ func (s *Server) handleDeleteReport(w http.ResponseWriter, r *http.Request) {
 			pid = sc.ProjectID
 		}
 	}
-	if pid != "" && !s.canAccessProject(u, pid) {
+	if (pid == "" && u.Role != "admin") || (pid != "" && !s.canAccessProject(u, pid)) {
 		writeError(w, http.StatusForbidden, "project access denied")
 		return
 	}
