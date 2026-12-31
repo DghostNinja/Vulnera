@@ -52,6 +52,8 @@ type CVEProjectStat struct {
 	CVEs        int    `json:"cves"`
 	Critical    int    `json:"critical"`
 	High        int    `json:"high"`
+	Medium      int    `json:"medium"`
+	Low         int    `json:"low"`
 	KEV         int    `json:"kev"`
 	Exploited   int    `json:"exploited"`
 	Findings    int    `json:"findings"`

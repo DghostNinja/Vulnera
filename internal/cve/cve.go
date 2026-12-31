@@ -389,6 +389,10 @@ func Aggregate(findings []model.Finding, opt Options) model.CVEExposure {
 				ps.Critical++
 			case model.SeverityHigh:
 				ps.High++
+			case model.SeverityMedium:
+				ps.Medium++
+			case model.SeverityLow:
+				ps.Low++
 			}
 			if a.info.KEV {
 				ps.KEV++

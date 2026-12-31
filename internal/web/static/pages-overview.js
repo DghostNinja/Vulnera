@@ -351,6 +351,83 @@ function renderCVEExposure(cve, projectQuery) {
     h('td', { class: 'num', 'data-label': 'Exploited' }, fmtInt(p.exploited)),
     h('td', { class: 'mono', 'data-label': 'Top CVE' }, p.top_cve || '-'),
   ));
+  // CVE charts: severity donut and per-project exposure bars.
+  const sevData = [
+    { label: 'Critical', value: Number(t.critical) || 0, color: SEVERITY_COLORS.critical },
+    { label: 'High', value: Number(t.high) || 0, color: SEVERITY_COLORS.high },
+    { label: 'Medium', value: Number(t.medium) || 0, color: SEVERITY_COLORS.medium },
+    { label: 'Low', value: Number(t.low) || 0, color: SEVERITY_COLORS.low },
+  ].filter((x) => x.value > 0);
+  const severityChart = sevData.length
+    ? h('div', { class: 'cve-donut' }, donutChart(sevData, {
+      size: 188, centerValue: fmtInt(t.unique), centerLabel: (Number(t.unique) || 0) === 1 ? 'CVE' : 'CVEs',
+      showLegend: false, ariaLabel: 'CVE severity distribution',
+    }))
+    : emptyState('No severity data for CVEs yet.', true);
+  const donutLegend = sevData.length
+    ? h('div', { class: 'cve-bars-legend cve-donut-legend' },
+      ...sevData.map((item) => h('span', {},
+        h('span', { class: 'cve-legend-dot', style: { background: item.color } }),
+        `${item.label} ${fmtInt(item.value)}`,
+      )),
+    )
+    : null;
+
+  const chartProjects = (cve.by_project || []).slice(0, 8);
+  const maxCves = Math.max(1, ...chartProjects.map((p) => Number(p.cves) || 0));
+  const cveTicks = (() => {
+    const step = Math.max(1, Math.ceil(maxCves / 4));
+    const out = [];
+    for (let v = 0; v <= maxCves; v += step) out.push(v);
+    if (out[out.length - 1] !== maxCves) out.push(maxCves);
+    return out;
+  })();
+  const projectBars = chartProjects.map((p) => {
+    const total = Number(p.cves) || 0;
+    const segs = [
+      ['critical', Number(p.critical) || 0],
+      ['high', Number(p.high) || 0],
+      ['medium', Number(p.medium) || 0],
+      ['low', Number(p.low) || 0],
+    ].filter(([, v]) => v > 0).map(([key, v]) => h('div', {
+      class: 'cve-bar-seg',
+      style: { width: `${(v / Math.max(total, 1)) * 100}%`, background: SEVERITY_COLORS[key] },
+      title: `${p.project_name || p.project_id}: ${v} ${cap(key)}`,
+    }));
+    return h('div', { class: 'cve-bar-row' },
+      h('a', {
+        class: 'cve-bar-label', href: `#/projects/${encodeURIComponent(p.project_id)}`,
+        title: p.project_name || p.project_id,
+      }, truncate(p.project_name || p.project_id, 22)),
+      h('div', { class: 'cve-bar-track' },
+        h('div', { class: 'cve-bar-fill', style: { width: `${Math.max(4, (total / maxCves) * 100)}%` } }, ...segs),
+      ),
+      h('div', { class: 'cve-bar-count tabular' }, fmtInt(total)),
+    );
+  });
+  const axis = h('div', { class: 'cve-bars-axis-row' },
+    h('div', {}),
+    h('div', { class: 'cve-axis' },
+      ...cveTicks.map((v) => h('span', {
+        style: { left: `${(v / maxCves) * 100}%` },
+      }, fmtInt(v))),
+    ),
+    h('div', {}),
+  );
+  const charts = h('div', { class: 'cve-charts' },
+    h('div', { class: 'cve-chart-panel' },
+      h('div', { class: 'cve-chart-title' }, 'CVE severity mix'),
+      severityChart,
+      donutLegend,
+    ),
+    h('div', { class: 'cve-chart-panel' },
+      h('div', { class: 'cve-chart-title' }, 'CVEs by project'),
+      chartProjects.length
+        ? h('div', { class: 'cve-bars' }, ...projectBars, axis)
+        : emptyState('No project CVE data yet.', true),
+    ),
+  );
+
   const projectTable = projectRows.length
     ? h('div', { class: 'table-wrap cve-project-table' },
       h('table', { class: 'data-table' },
@@ -400,6 +477,7 @@ function renderCVEExposure(cve, projectQuery) {
   return h('div', { class: 'cve-exposure' },
     stats,
     sourceChips,
+    charts,
     projectTable,
     h('div', { class: 'section-label' }, `CVEs detected (${fmtInt((cve.items || []).length)}${(cve.items || []).length > 25 ? ', top 25 shown' : ''})`),
     cveTable,

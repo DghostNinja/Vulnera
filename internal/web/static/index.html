@@ -6,11 +6,12 @@
 <meta name="color-scheme" content="dark">
 <title>Vulnera</title>
 <link rel="stylesheet" href="/app.css">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
 </head>
 <body>
 <div id="login-view" class="login-view" hidden>
   <div class="login-card">
-    <div class="login-brand"><span class="brand-mark" aria-hidden="true"></span><span>Vulnera</span></div>
+    <div class="login-brand"><img class="brand-logo" src="/logo.svg" alt="" aria-hidden="true"><span>Vulnera</span></div>
     <p class="login-sub">Application security testing platform</p>
     <form id="login-form" class="form-stack" novalidate>
       <div class="field">
@@ -30,7 +31,7 @@
 
 <div id="app-view" class="app" hidden>
   <aside id="sidebar" class="sidebar" aria-label="Primary navigation">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>Vulnera</span><button id="drawer-close" class="icon-btn drawer-close" type="button" aria-label="Close navigation"><span class="icon-slot" data-icon="close"></span></button></div>
+    <div class="brand"><img class="brand-logo" src="/logo.svg" alt="" aria-hidden="true"><span>Vulnera</span><button id="drawer-close" class="icon-btn drawer-close" type="button" aria-label="Close navigation"><span class="icon-slot" data-icon="close"></span></button></div>
     <nav id="nav" class="nav" aria-label="Sections"></nav>
   </aside>
   <div id="sidebar-overlay" class="sidebar-overlay"></div>

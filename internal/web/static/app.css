@@ -68,9 +68,10 @@ code, pre { font-family: var(--mono); }
   border-radius: 6px;
   padding: 24px;
 }
-.login-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; }
-.brand-mark { width: 12px; height: 12px; background: var(--accent); border-radius: 2px; display: inline-block; flex-shrink: 0; }
-.login-sub { color: var(--text-secondary); font-size: 13px; margin-top: 4px; margin-bottom: 20px; }
+.login-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.brand-logo { width: 26px; height: 26px; display: block; flex-shrink: 0; }
+.login-brand .brand-logo { width: 32px; height: 32px; }
+.login-sub { color: var(--text-secondary); font-size: 13px; margin-top: 10px; margin-bottom: 20px; }
 .login-note { color: var(--text-muted); font-size: 12px; margin-top: 16px; line-height: 1.45; }
 .form-stack { display: flex; flex-direction: column; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -176,7 +177,8 @@ input[type="color"] { width: 40px; height: 32px; padding: 2px; background: var(-
   padding: 0 16px;
   border-bottom: 1px solid var(--border);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   flex-shrink: 0;
 }
 .nav { padding: 8px 0 16px; overflow-y: auto; flex: 1; }
@@ -1120,4 +1122,36 @@ input[type="color"] { width: 40px; height: 32px; padding: 2px; background: var(-
 @media (max-width: 760px) {
   .reports-table td:first-child .cell-sub, .reports-table td:nth-child(2) .cell-sub { max-width: 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
   .reports-table .reports-actions { flex-wrap: wrap; }
+}
+
+/* CVE exposure charts */
+.cve-charts { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 14px; align-items: stretch; }
+.cve-chart-panel { border: 1px solid var(--border, #2a3342); border-radius: 6px; padding: 12px 14px 10px; background: var(--panel, rgba(255,255,255,0.02)); min-width: 0; display: flex; flex-direction: column; }
+.cve-chart-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #93a1b5); margin-bottom: 10px; }
+.cve-donut .chart-wrap { max-width: 210px; margin: 0 auto; }
+.cve-donut .chart-legend { justify-content: center; }
+.cve-bars { display: flex; flex-direction: column; gap: 8px; flex: 1; justify-content: center; }
+.cve-bar-row { display: grid; grid-template-columns: minmax(70px, 128px) minmax(0, 1fr) 34px; align-items: center; gap: 10px; }
+.cve-bar-label { font-size: 12px; color: var(--text-secondary, #b6c2d4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+.cve-bar-label:hover { color: var(--accent, #4f8cff); }
+.cve-bar-track { height: 14px; background: #141922; border-radius: 3px; overflow: hidden; }
+.cve-bar-fill { display: flex; height: 100%; border-radius: 3px; overflow: hidden; min-width: 3px; }
+.cve-bar-seg { height: 100%; }
+.cve-bar-count { text-align: right; font-size: 12px; font-weight: 600; }
+.cve-bars-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 11px; color: var(--muted, #93a1b5); }
+.cve-legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+@media (max-width: 760px) {
+  .cve-charts { grid-template-columns: 1fr; }
+  .cve-donut .chart-wrap { max-width: 200px; }
+}
+
+/* CVE chart axis + custom legend */
+.cve-donut-legend { justify-content: center; margin-top: 6px; }
+.cve-bars-axis-row { display: grid; grid-template-columns: minmax(70px, 128px) minmax(0, 1fr) 34px; align-items: center; gap: 10px; margin-top: 2px; }
+.cve-axis { position: relative; height: 14px; }
+.cve-axis span { position: absolute; top: 0; transform: translateX(-50%); font-size: 10px; color: var(--muted, #93a1b5); font-variant-numeric: tabular-nums; }
+.cve-axis span:first-child { transform: none; }
+.cve-axis span:last-child { transform: translateX(-100%); }
+@media (max-width: 640px) {
+  .cve-bars-axis-row, .cve-bar-row { grid-template-columns: 82px minmax(0, 1fr) 28px; gap: 8px; }
 }

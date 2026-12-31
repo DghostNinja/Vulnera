@@ -55,7 +55,7 @@ Use the **Project** selector at the top of Overview to scope every number and ch
 
 ![CVE exposure dashboard](img/15-cve-dashboard.png)
 
-The **CVE exposure** card lists known CVEs in project dependencies: unique CVE count, critical/high totals, CISA KEV and known-exploit counts, intel sources, a per-project summary and a CVE table with the CVE ID and aliases, CVE name and vulnerability type, severity, affected package with fixed version, affected projects, intel flags, and plain remediation text. It respects the project filter and looks the same on mobile (rows stack into labelled cards).
+The **CVE exposure** card lists known CVEs in project dependencies: unique CVE count, critical/high totals, CISA KEV and known-exploit counts, intel sources, a per-project summary and a CVE table with the CVE ID and aliases, CVE name and vulnerability type, severity, affected package with fixed version, affected projects, intel flags, and plain remediation text. It respects the project filter and looks the same on mobile (rows stack into labelled cards). The card also includes two charts that follow the same project filter: a CVE severity mix donut with a colour legend and counts, and a CVEs by project bar chart with each bar stacked by severity (critical, high, medium, low) and a count axis from 0 to the highest project total.
 
 ## 3. Create users and roles
 
