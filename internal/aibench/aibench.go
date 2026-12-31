@@ -116,6 +116,16 @@ func Run(ctx context.Context, dir string, comp aireview.Completer, provider, mod
 	if len(scanID) > 0 {
 		sid = scanID[0]
 	}
+	return runBenchmark(ctx, dir, comp, provider, modelName, userID, sid, nil, nil)
+}
+
+// RunResumable is Run with an optional aireview checkpoint so an interrupted
+// automatic benchmark can continue without repeating completed model calls.
+func RunResumable(ctx context.Context, dir string, comp aireview.Completer, provider, modelName, userID, scanID string, resume *aireview.Checkpoint, save func(aireview.Checkpoint)) (*model.AIModelEval, []string, error) {
+	return runBenchmark(ctx, dir, comp, provider, modelName, userID, scanID, resume, save)
+}
+
+func runBenchmark(ctx context.Context, dir string, comp aireview.Completer, provider, modelName, userID, sid string, resume *aireview.Checkpoint, save func(aireview.Checkpoint)) (*model.AIModelEval, []string, error) {
 	if comp == nil || !comp.HasUsableProvider() {
 		return nil, nil, fmt.Errorf("no usable AI provider configured")
 	}
@@ -145,6 +155,7 @@ func Run(ctx context.Context, dir string, comp aireview.Completer, provider, mod
 	state := aireview.RunWithOptions(ctx, aireview.RunOptions{
 		Root: root, Existing: seeded, AI: comp, UserID: userID, Excludes: []string{".git"},
 		MaxFileBytes: 1 << 20, AllowAutoValidation: true, Provider: provider, Model: modelName, ScanID: sid,
+		Resume: resume, SaveCheckpoint: save,
 	})
 	elapsed := time.Since(start)
 

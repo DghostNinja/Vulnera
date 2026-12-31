@@ -130,6 +130,7 @@ func (s *Store) ensureExtraSchema() error {
 		`ALTER TABLE ai_audits ADD COLUMN scan_id TEXT`,
 		`ALTER TABLE projects ADD COLUMN source_type TEXT DEFAULT ''`,
 		`ALTER TABLE projects ADD COLUMN source_ref TEXT DEFAULT ''`,
+		`ALTER TABLE scans ADD COLUMN checkpoint TEXT`,
 	} {
 		if _, err := s.db.Exec(stmt); err != nil {
 			if !strings.Contains(strings.ToLower(err.Error()), "duplicate column") {

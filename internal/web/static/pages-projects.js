@@ -758,7 +758,7 @@ export async function renderScans(root, ctx) {
             actionCell.appendChild(h('button', {
               class: 'btn btn-primary btn-small', type: 'button',
               style: { marginRight: '6px' },
-              title: 'Resume this interrupted scan with the same scan record and settings',
+              title: 'Resume this interrupted scan from its last saved checkpoint',
               onClick: async (e) => {
                 e.stopPropagation();
                 try {
@@ -905,7 +905,7 @@ export async function renderScanDetail(root, ctx, id) {
       if (sc.status === 'interrupted' && ctx.canWrite()) {
         headerActions.push(h('button', {
           class: 'btn btn-primary', type: 'button',
-          title: 'Resume this interrupted scan from the beginning with the same scan record and settings',
+          title: 'Resume this interrupted scan from its last saved checkpoint',
           onClick: async () => {
             try {
               await api(`/api/scans/${encodeURIComponent(sc.id)}/continue`, { method: 'POST' });

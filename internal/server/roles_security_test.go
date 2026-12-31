@@ -359,3 +359,67 @@ func TestContinueOnlyInterruptedAndResumesSameScan(t *testing.T) {
 	}
 	t.Fatal("continued scan did not finish in time")
 }
+
+func TestContinueUsesSavedCheckpointInsteadOfRestartingWork(t *testing.T) {
+	env := newTestEnv(t, nil)
+	base := env.ts.URL
+	admin := newClient(t)
+	login(t, admin, base, "admin", env.password)
+
+	status, body := doReq(t, admin, http.MethodPost, base+"/api/projects", map[string]string{"name": "resume-proj", "path": t.TempDir()}, true, "")
+	if status != 201 {
+		t.Fatalf("create project: %d %s", status, body)
+	}
+	proj := decodeMap(t, body)
+	projID := proj["id"].(string)
+	path := proj["path"].(string)
+	now := model.Now()
+	cfg := model.ScanConfig{Types: []string{"secrets"}, Path: path, MaxFileBytes: 1048576, Concurrency: 1, MaxRequests: 10, TimeoutSec: 10, Intensity: "standard"}
+	sc := &model.Scan{
+		ID: "scan_resume_cp_test", ProjectID: projID, Types: []string{"secrets"},
+		Status: "interrupted", Stage: "ai-review", Progress: 0.88, Trigger: "api", Origin: "Daniel",
+		Path: path, CreatedAt: now, Config: cfg,
+	}
+	if err := env.srv.store.CreateScan(sc); err != nil {
+		t.Fatalf("create scan: %v", err)
+	}
+	saved := model.Finding{
+		ID: "fnd_saved_checkpoint", Engine: model.EngineSAST, RuleID: "SAST-CKPT", Category: "sql_injection",
+		Title: "Finding from saved checkpoint", Severity: model.SeverityHigh, Status: model.StatusPotential,
+		Confidence: 80, Location: model.Location{File: "saved.py", Line: 3},
+		Fingerprint: model.ComputeFingerprint(model.EngineSAST, "SAST-CKPT", "saved.py", "", ""),
+		Description: "Saved before interruption", CWEs: []string{"CWE-89"},
+	}
+	cp, _ := json.Marshal(map[string]any{
+		"stage": "ai", "types": []string{"secrets"}, "path": path, "target": "",
+		"findings": []model.Finding{saved}, "warnings": []string{"checkpoint warning"},
+		"run_names": []string{"secrets"}, "files_scanned": 1, "lines_scanned": 10,
+	})
+	if err := env.srv.store.SaveScanCheckpoint(sc.ID, string(cp)); err != nil {
+		t.Fatalf("save checkpoint: %v", err)
+	}
+
+	st, b := doReq(t, admin, http.MethodPost, base+"/api/scans/"+sc.ID+"/continue", nil, true, "")
+	if st != http.StatusOK {
+		t.Fatalf("continue: %d %s", st, b)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		cur, err := env.srv.store.GetScan(sc.ID)
+		if err == nil && cur.Status != "queued" && cur.Status != "running" {
+			if cur.Status != "completed" {
+				t.Fatalf("resumed scan status = %s error=%s", cur.Status, cur.Error)
+			}
+			found, _ := env.srv.store.ScanFindings(sc.ID)
+			if len(found) != 1 || found[0].Title != saved.Title {
+				t.Fatalf("checkpoint findings were not reused: %+v", found)
+			}
+			if raw, _ := env.srv.store.GetScanCheckpoint(sc.ID); raw != "" {
+				t.Fatalf("checkpoint should be cleared after completion")
+			}
+			return
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	t.Fatal("continued scan did not finish in time")
+}

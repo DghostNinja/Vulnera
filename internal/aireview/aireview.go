@@ -36,6 +36,21 @@ type Completer interface {
 	HasUsableProvider() bool
 }
 
+// Checkpoint is a persisted, resumable snapshot of the AI review stages.
+type Checkpoint struct {
+	Phase               string          `json:"phase"`
+	Root                string          `json:"root,omitempty"`
+	Provider            string          `json:"provider,omitempty"`
+	Model               string          `json:"model,omitempty"`
+	AllowAutoValidation bool            `json:"allow_auto_validation,omitempty"`
+	ReviewedChunks      []string        `json:"reviewed_chunks,omitempty"`
+	Validated           []string        `json:"validated,omitempty"`
+	Findings            []model.Finding `json:"findings,omitempty"`
+	Candidates          []model.Finding `json:"candidates,omitempty"`
+	Warnings            []string        `json:"warnings,omitempty"`
+	Stats               Stats           `json:"stats,omitempty"`
+}
+
 // State is the result of the AI review pass.
 type State struct {
 	Findings   []model.Finding
@@ -118,6 +133,8 @@ type RunOptions struct {
 	Provider            string
 	Model               string
 	ScanID              string
+	Resume              *Checkpoint
+	SaveCheckpoint      func(Checkpoint)
 }
 
 // Run keeps the original signature and enables full auto-validation.
@@ -140,62 +157,134 @@ func RunWithOptions(ctx context.Context, opts RunOptions) State {
 	cl := &caller{model: opts.AI, userID: opts.UserID, provider: opts.Provider, modelName: opts.Model,
 		scanID: opts.ScanID, autoValidation: opts.AllowAutoValidation, stats: &state.Stats}
 	cl.stats.AutoValidation = opts.AllowAutoValidation
-	defer func() { state.Stats = *cl.stats }()
-
-	// 1. AI code review on selected source chunks.
-	chunks, filesSeen, filesTotal, skippedBytes := selectChunks(opts.Root, opts.Excludes, opts.MaxFileBytes)
-	if len(chunks) == 0 {
-		state.Warnings = append(state.Warnings, "ai review: no reviewable source files found for AI code review")
-	} else {
-		seenCandidates := map[string]bool{}
-		for _, ch := range chunks {
-			if ctx.Err() != nil {
-				state.Warnings = append(state.Warnings, "ai review: cancelled before all chunks were reviewed")
-				break
-			}
-			found, err := reviewChunk(ctx, cl, opts.Root, ch)
-			if err != nil {
-				state.Warnings = append(state.Warnings, "ai review: chunk "+ch.path+fmt.Sprintf(" L%d-L%d: %v", ch.start, ch.end, err))
-				continue
-			}
-			cl.stats.ChunksReviewed++
-			for _, f := range found {
-				if seenCandidates[f.Fingerprint] {
-					continue
-				}
-				seenCandidates[f.Fingerprint] = true
-				if !cl.autoValidation {
-					if f.Metadata == nil {
-						f.Metadata = map[string]interface{}{}
-					}
-					f.Metadata["ai_suggestion_only"] = true
-					f.Metadata["ai_mode"] = "suggestion_only"
-					if f.Verification.Notes != "" {
-						f.Verification.Notes += " "
-					}
-					f.Verification.Notes += "AI suggestion only: this model is not benchmark-qualified, so the finding is unverified and cannot auto-reject or merge anything."
-				}
-				state.Findings = append(state.Findings, f)
-				state.Candidates = append(state.Candidates, f)
-				cl.stats.CandidatesAccepted++
-			}
+	phase := "review"
+	reviewed := map[string]bool{}
+	validated := map[string]bool{}
+	if r := opts.Resume; r != nil && r.Root == opts.Root && r.Provider == opts.Provider && r.Model == opts.Model && r.AllowAutoValidation == opts.AllowAutoValidation {
+		state.Findings = r.Findings
+		state.Candidates = r.Candidates
+		state.Warnings = r.Warnings
+		state.Stats = r.Stats
+		cl.stats = &state.Stats
+		for _, k := range r.ReviewedChunks {
+			reviewed[k] = true
 		}
-		cl.stats.FilesReviewed = filesSeen
-		if skippedBytes > 0 {
-			state.Warnings = append(state.Warnings, fmt.Sprintf("ai review: skipped %d files larger than the size limit", skippedBytes))
+		for _, k := range r.Validated {
+			validated[k] = true
 		}
-		if len(chunks) >= MaxReviewChunks && filesTotal > filesSeen {
-			state.Warnings = append(state.Warnings, fmt.Sprintf("ai review: reviewed %d of %d reviewable files (chunk and call limits protect cost and time)", filesSeen, filesTotal))
+		if r.Phase != "" {
+			phase = r.Phase
 		}
 	}
+	defer func() { state.Stats = *cl.stats }()
 
+	save := func(p string) {
+		if opts.SaveCheckpoint == nil || ctx.Err() != nil {
+			return
+		}
+		chk := Checkpoint{
+			Phase: p, Root: opts.Root, Provider: opts.Provider, Model: opts.Model,
+			AllowAutoValidation: opts.AllowAutoValidation,
+			Findings:            state.Findings, Candidates: state.Candidates, Warnings: state.Warnings, Stats: state.Stats,
+		}
+		for k := range reviewed {
+			chk.ReviewedChunks = append(chk.ReviewedChunks, k)
+		}
+		for k := range validated {
+			chk.Validated = append(chk.Validated, k)
+		}
+		opts.SaveCheckpoint(chk)
+	}
+
+	// 1. AI code review on selected source chunks.
+	if phase == "review" {
+		chunks, filesSeen, filesTotal, skippedBytes := selectChunks(opts.Root, opts.Excludes, opts.MaxFileBytes)
+		if len(chunks) == 0 {
+			state.Warnings = append(state.Warnings, "ai review: no reviewable source files found for AI code review")
+		} else {
+			seenCandidates := map[string]bool{}
+			for _, c := range state.Candidates {
+				seenCandidates[c.Fingerprint] = true
+			}
+			for _, ch := range chunks {
+				chKey := fmt.Sprintf("%s:%d:%d", ch.path, ch.start, ch.end)
+				if reviewed[chKey] {
+					continue
+				}
+				if ctx.Err() != nil {
+					state.Warnings = append(state.Warnings, "ai review: cancelled before all chunks were reviewed")
+					opts.SaveCheckpoint = nil // do not overwrite the good checkpoint on cancellation
+					break
+				}
+				found, err := reviewChunk(ctx, cl, opts.Root, ch)
+				if err != nil {
+					state.Warnings = append(state.Warnings, "ai review: chunk "+ch.path+fmt.Sprintf(" L%d-L%d: %v", ch.start, ch.end, err))
+					continue
+				}
+				cl.stats.ChunksReviewed++
+				for _, f := range found {
+					if seenCandidates[f.Fingerprint] {
+						continue
+					}
+					seenCandidates[f.Fingerprint] = true
+					if !cl.autoValidation {
+						if f.Metadata == nil {
+							f.Metadata = map[string]interface{}{}
+						}
+						f.Metadata["ai_suggestion_only"] = true
+						f.Metadata["ai_mode"] = "suggestion_only"
+						if f.Verification.Notes != "" {
+							f.Verification.Notes += " "
+						}
+						f.Verification.Notes += "AI suggestion only: this model is not benchmark-qualified, so the finding is unverified and cannot auto-reject or merge anything."
+					}
+					state.Findings = append(state.Findings, f)
+					state.Candidates = append(state.Candidates, f)
+					cl.stats.CandidatesAccepted++
+				}
+				reviewed[chKey] = true
+				save("review")
+			}
+			cl.stats.FilesReviewed = filesSeen
+			if skippedBytes > 0 {
+				state.Warnings = append(state.Warnings, fmt.Sprintf("ai review: skipped %d files larger than the size limit", skippedBytes))
+			}
+			if len(chunks) >= MaxReviewChunks && filesTotal > filesSeen {
+				state.Warnings = append(state.Warnings, fmt.Sprintf("ai review: reviewed %d of %d reviewable files (chunk and call limits protect cost and time)", filesSeen, filesTotal))
+			}
+		}
+		phase = "validate"
+		save(phase)
+	}
+
+	if ctx.Err() != nil {
+		return state
+	}
 	if opts.AllowAutoValidation {
-		// 2. Validate every finding (existing engines, tools, AI review).
-		state.Findings, state.Warnings = validateFindings(ctx, cl, opts.Root, state.Findings, state.Warnings)
-		// 3. Second opinion on high and critical survivors.
-		state.Findings, state.Warnings = secondOpinion(ctx, cl, opts.Root, state.Findings, state.Warnings)
-		// 4. AI-assisted duplicate merging, only within same file or category.
-		state.Findings, state.Warnings = mergeDuplicates(ctx, cl, state.Findings, state.Warnings)
+		if phase == "validate" {
+			// 2. Validate every finding (existing engines, tools, AI review).
+			state.Findings, state.Warnings = validateFindings(ctx, cl, opts.Root, state.Findings, state.Warnings, validated, func() { save("validate") })
+			phase = "second"
+			save(phase)
+		}
+		if ctx.Err() != nil {
+			return state
+		}
+		if phase == "second" {
+			// 3. Second opinion on high and critical survivors.
+			state.Findings, state.Warnings = secondOpinion(ctx, cl, opts.Root, state.Findings, state.Warnings)
+			phase = "dedup"
+			save(phase)
+		}
+		if ctx.Err() != nil {
+			return state
+		}
+		if phase == "dedup" {
+			// 4. AI-assisted duplicate merging, only within same file or category.
+			state.Findings, state.Warnings = mergeDuplicates(ctx, cl, state.Findings, state.Warnings)
+			phase = "done"
+			save(phase)
+		}
 		cl.stats.Validated = 0
 		for _, f := range state.Findings {
 			if metaBool(f.Metadata, "ai_reviewed") {
@@ -670,7 +759,7 @@ type verdict struct {
 	Evidence   string `json:"evidence"`
 }
 
-func validateFindings(ctx context.Context, cl *caller, root string, findings []model.Finding, warnings []string) ([]model.Finding, []string) {
+func validateFindings(ctx context.Context, cl *caller, root string, findings []model.Finding, warnings []string, already map[string]bool, onBatch func()) ([]model.Finding, []string) {
 	if len(findings) == 0 {
 		return findings, warnings
 	}
@@ -681,8 +770,14 @@ func validateFindings(ctx context.Context, cl *caller, root string, findings []m
 	}
 	items := make([]item, 0, len(findings))
 	for i := range findings {
-		id := fmt.Sprintf("f%d", i+1)
+		if already != nil && already[findings[i].Fingerprint] {
+			continue
+		}
+		id := fmt.Sprintf("f%d", len(items)+1)
 		items = append(items, item{idx: i, id: id, text: findingPromptBlock(root, findings[i], id)})
+	}
+	if len(items) == 0 {
+		return findings, warnings
 	}
 
 	// processBatches tries a batch and splits it recursively when the model
@@ -730,6 +825,12 @@ func validateFindings(ctx context.Context, cl *caller, root string, findings []m
 			if v, ok := byID[it.id]; ok {
 				applyVerdict(&findings[it.idx], v, root, cl.stats, false)
 			}
+			if already != nil {
+				already[findings[it.idx].Fingerprint] = true
+			}
+		}
+		if onBatch != nil {
+			onBatch()
 		}
 	}
 

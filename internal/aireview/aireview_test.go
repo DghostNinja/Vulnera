@@ -2,6 +2,7 @@ package aireview
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -299,5 +300,105 @@ func TestSuggestionOnlyModeWhenModelNotBenchmarked(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(st.Warnings, " "), "not benchmark-qualified") {
 		t.Fatalf("expected unbenchmarked warning, got %v", st.Warnings)
+	}
+}
+
+func TestCheckpointResumeSkipsCompletedChunksAndDoneMakesNoCalls(t *testing.T) {
+	code := "def run(db, name):\n    q = \"SELECT * FROM users WHERE name = '\" + name + \"'\"\n    return db.execute(q)\n"
+	root := writeRepo(t, map[string]string{"a.py": code, "b.py": code})
+	fileRe := regexp.MustCompile(`(?m)^File: ([^\n]+)`)
+	itemRe := regexp.MustCompile(`(?m)^ID: (f\d+)\nSource: [^\n]*\nTitle: ([^\n]*)`)
+	reviewJSON := func(file string) string {
+		ev, _ := json.Marshal("q = \"SELECT * FROM users WHERE name = '\" + name + \"'\"")
+		return `{"findings":[{"path":"` + file + `","start_line":2,"end_line":2,"title":"SQL injection in ` + file + `","category":"sql_injection","cwe":"CWE-89","severity":"high","confidence":90,"evidence":` + string(ev) + `,"description":"User input is concatenated into SQL","remediation":"Use a bound parameter instead of concatenating the name"}]}`
+	}
+	ctx1, cancel1 := context.WithCancel(context.Background())
+	var seenFiles []string
+	var saved Checkpoint
+	fm1 := &fakeModel{fn: func(req ai.Request) (string, error) {
+		if !strings.Contains(req.System, "TASK=AIREV_REVIEW") {
+			t.Fatalf("unexpected call during chunk review: %.50s", req.System)
+		}
+		m := fileRe.FindStringSubmatch(req.Prompt)
+		if len(m) < 2 {
+			return "", fmt.Errorf("no file in prompt")
+		}
+		file := m[1]
+		seenFiles = append(seenFiles, file)
+		if len(seenFiles) == 1 {
+			return reviewJSON(file), nil
+		}
+		cancel1() // simulate shutdown while the second chunk is in flight
+		return "", fmt.Errorf("interrupted")
+	}}
+	st1 := RunWithOptions(ctx1, RunOptions{
+		Root: root, AI: fm1, AllowAutoValidation: true,
+		SaveCheckpoint: func(cp Checkpoint) { saved = cp },
+	})
+	if len(seenFiles) < 2 {
+		t.Fatalf("expected at least two chunks, saw %v", seenFiles)
+	}
+	if saved.Phase != "review" || len(saved.ReviewedChunks) != 1 || len(saved.Candidates) != 1 {
+		t.Fatalf("expected saved review checkpoint with one done chunk, got phase=%s chunks=%v candidates=%d", saved.Phase, saved.ReviewedChunks, len(saved.Candidates))
+	}
+	doneFile := saved.ReviewedChunks[0]
+	doneFile = strings.Split(doneFile, ":")[0]
+
+	// Resume: the already-reviewed file must not be sent to the model again.
+	var resumeReviewPrompts []string
+	fm2 := &fakeModel{fn: func(req ai.Request) (string, error) {
+		switch {
+		case strings.Contains(req.System, "TASK=AIREV_REVIEW"):
+			m := fileRe.FindStringSubmatch(req.Prompt)
+			if len(m) < 2 {
+				return "", fmt.Errorf("no file")
+			}
+			resumeReviewPrompts = append(resumeReviewPrompts, m[1])
+			return reviewJSON(m[1]), nil
+		case strings.Contains(req.System, "TASK=AIREV_VALIDATE"):
+			var vs []string
+			for _, m := range itemRe.FindAllStringSubmatch(req.Prompt, -1) {
+				vs = append(vs, fmt.Sprintf(`{"id":%q,"verdict":"true_positive","confidence":88,"reason":"The code concatenates input into SQL","evidence":"db.execute(q)"}`, m[1]))
+			}
+			return `{"verdicts":[` + strings.Join(vs, ",") + `]}`, nil
+		case strings.Contains(req.System, "TASK=AIREV_SECOND_OPINION"):
+			return `{"reviews":[]}`, nil
+		case strings.Contains(req.System, "TASK=AIREV_DEDUP"):
+			return `{"groups":[]}`, nil
+		}
+		return "", fmt.Errorf("unknown task")
+	}}
+	var finalCP Checkpoint
+	st2 := RunWithOptions(context.Background(), RunOptions{
+		Root: root, AI: fm2, AllowAutoValidation: true, Resume: &saved,
+		SaveCheckpoint: func(cp Checkpoint) { finalCP = cp },
+	})
+	if len(resumeReviewPrompts) == 0 {
+		t.Fatalf("expected remaining chunk to be reviewed after resume")
+	}
+	for _, f := range resumeReviewPrompts {
+		if f == doneFile {
+			t.Fatalf("resume re-reviewed already finished file %s", f)
+		}
+	}
+	if len(st2.Candidates) != 2 || len(st2.Findings) != 2 {
+		t.Fatalf("resume should keep the saved candidate plus the new one, got candidates=%d findings=%d", len(st2.Candidates), len(st2.Findings))
+	}
+	if finalCP.Phase != "done" || len(finalCP.Findings) != 2 {
+		t.Fatalf("expected final done checkpoint with 2 findings, got phase=%s findings=%d", finalCP.Phase, len(finalCP.Findings))
+	}
+
+	// Resuming a completed AI checkpoint must make zero model calls.
+	fm3 := &fakeModel{fn: func(req ai.Request) (string, error) {
+		return "", fmt.Errorf("model must not be called after phase done")
+	}}
+	st3 := RunWithOptions(context.Background(), RunOptions{
+		Root: root, AI: fm3, AllowAutoValidation: true, Resume: &finalCP,
+	})
+	if fm3.calls != 0 || len(st3.Findings) != 2 {
+		t.Fatalf("done checkpoint resume called model %d times and has %d findings", fm3.calls, len(st3.Findings))
+	}
+	if len(st1.Warnings) == 0 {
+		_ = st1
 	}
 }
