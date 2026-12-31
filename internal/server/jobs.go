@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"log"
 	"sync"
 
 	"vulnera/internal/ai"
@@ -123,6 +125,22 @@ func (jm *jobManager) runScan(scanID string) {
 		return
 	}
 	defer jm.forget(scanID)
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("scan %s worker recovered from panic: %v", scanID, r)
+			if cur, gerr := jm.store.GetScan(scanID); gerr == nil && (cur.Status == "queued" || cur.Status == "running") {
+				now := model.Now()
+				cur.Status = "failed"
+				cur.Error = "internal scan error (worker recovered)"
+				cur.Stage = "done"
+				cur.FinishedAt = &now
+				_ = jm.store.UpdateScan(cur)
+			}
+			if jm.onComplete != nil {
+				jm.onComplete(scanID, fmt.Errorf("scan worker recovered from panic"))
+			}
+		}
+	}()
 
 	sc, err := jm.store.GetScan(scanID)
 	if err != nil {
