@@ -337,6 +337,7 @@ type ScanConfig struct {
 	MaxFileBytes   int64             `json:"max_file_bytes,omitempty"`
 	IncludeTests   bool              `json:"include_tests,omitempty"`
 	DiffBase       string            `json:"diff_base,omitempty"`
+	RunApp         bool              `json:"run_app,omitempty"`
 }
 
 type DASTAuth struct {

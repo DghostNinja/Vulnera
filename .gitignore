@@ -4,5 +4,5 @@ data/
 *.db
 *.db-wal
 *.db-shm
-vulnera
+/vulnera
 *.log

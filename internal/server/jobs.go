@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"vulnera/internal/ai"
+	"vulnera/internal/applive"
 	"vulnera/internal/config"
 	"vulnera/internal/model"
 	"vulnera/internal/scan"
@@ -160,6 +161,19 @@ func (jm *jobManager) runScan(scanID string) {
 		}
 	}
 	_, runErr := scan.Run(ctx, opts)
+	// Optional opt-in: start a simple Dockerfile app in a disposable
+	// container and run a separate live DAST scan against it. The static
+	// scan above is already complete and untouched; any failure is recorded
+	// on the live scan record and never invents findings.
+	if runErr == nil && sc.Config.RunApp && sc.Target == "" && sc.ProjectID != "" && ctx.Err() == nil {
+		live, liveErr := applive.Run(ctx, applive.Options{
+			Store: jm.store, ProjectID: sc.ProjectID, Root: root,
+			BaseConfig: sc.Config, SLADays: opts.SLADays,
+		})
+		if liveErr == nil && live != nil && jm.onComplete != nil {
+			jm.onComplete(live.ID, nil)
+		}
+	}
 	if runErr == nil && sc.ProjectID != "" {
 		// Refresh the project threat model from the latest code and findings.
 		if p, perr := jm.store.GetProject(sc.ProjectID); perr == nil && p != nil {

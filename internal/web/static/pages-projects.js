@@ -486,6 +486,41 @@ export async function renderNewScan(root, ctx) {
   let authInputs = buildAuthFields('none', authFieldsHost);
   const aiCheck = h('input', { type: 'checkbox', id: 'scan-ai' });
   const toolsCheck = h('input', { type: 'checkbox', id: 'scan-tools' });
+  const appRunCheck = h('input', { type: 'checkbox', id: 'scan-run-app' });
+  const appRunText = h('span', {}, 'Also start the app in a safe container and test it live');
+  const appRunHint = h('div', { class: 'hint' });
+  const appRunHost = h('div', { class: 'field full', hidden: true },
+    h('label', { class: 'checkbox-row', for: 'scan-run-app' }, appRunCheck, appRunText),
+    appRunHint,
+  );
+  let appRunInfo = null;
+  let appRunSeq = 0;
+  async function loadAppRunInfo(pid) {
+    const seq = ++appRunSeq;
+    appRunInfo = null;
+    appRunCheck.checked = false;
+    appRunCheck.disabled = true;
+    appRunHost.hidden = true;
+    if (!pid) return;
+    try {
+      const info = await api(`/api/projects/${encodeURIComponent(pid)}/app-run`);
+      if (!ctx.alive() || seq !== appRunSeq || !info) return;
+      appRunInfo = info;
+      if (!info.dockerfile) return;
+      appRunHost.hidden = false;
+      if (info.available) {
+        appRunCheck.disabled = false;
+        appRunText.textContent = `Also start the app in a safe container and test it live (Dockerfile port ${info.port})`;
+        appRunHint.textContent = 'Runs after the normal static scan as a separate Live app scan. No host folders, resource limits, removed automatically. Ignored if a Target URL is set.';
+      } else {
+        appRunCheck.disabled = true;
+        appRunText.textContent = 'Start the app and test it live';
+        appRunHint.textContent = info.reason || 'Automatic app startup is not available for this project.';
+      }
+    } catch {
+      // Leave the option hidden when detection is unavailable.
+    }
+  }
   const baselineHost = h('div', { class: 'field' });
   const baselineSel = selectEl([{ value: '', label: 'No baseline' }], '', null, { 'aria-label': 'Baseline scan' });
   baselineHost.appendChild(h('label', {}, 'Baseline scan'));
@@ -506,6 +541,7 @@ export async function renderNewScan(root, ctx) {
     const p = projects.find((x) => x.id === projectSel.value);
     if (p && p.path) pathInput.value = p.path;
     updateBaselineOptions();
+    loadAppRunInfo(projectSel.value);
   }
   updateBaselineOptions();
   onProjectChange();
@@ -542,6 +578,7 @@ export async function renderNewScan(root, ctx) {
         intensity: intensitySel.value,
         ai: aiCheck.checked,
         use_tools: toolsCheck.checked,
+        run_app: Boolean(appRunInfo && appRunInfo.available && appRunCheck.checked && !targetInput.value.trim()),
       };
       const depth = Number(depthInput.value);
       if (Number.isFinite(depth) && depth > 0) body.depth = depth;
@@ -577,6 +614,7 @@ export async function renderNewScan(root, ctx) {
   aiWarningBanner(),
   h('label', { class: 'checkbox-row full', for: 'scan-ai' }, aiCheck, 'Enable AI assistance'),
   h('label', { class: 'checkbox-row full', for: 'scan-tools' }, toolsCheck, 'Use installed external tools'),
+  appRunHost,
   formError,
   h('div', { class: 'btn-row full' },
     submitBtn,
@@ -634,7 +672,10 @@ export async function renderScans(root, ctx) {
           const pct = Math.round((Number(sc.progress) || 0) * 100);
           row.appendChild(h('td', {}, h('span', { class: 'mono' }, sc.id)));
           row.appendChild(h('td', {}, projectMap.get(sc.project_id) || sc.project_id || 'n/a'));
-          row.appendChild(h('td', {}, (sc.types || []).map((t) => labelEngine(t)).join(', ') || 'n/a'));
+          row.appendChild(h('td', {},
+            (sc.types || []).map((t) => labelEngine(t)).join(', ') || 'n/a',
+            sc.trigger === 'app_run' ? h('span', { class: 'chip plain', style: 'margin-left:6px' }, 'Live app scan') : null,
+          ));
           row.appendChild(h('td', {}, h('span', { class: 'mono' }, truncate(sc.target || sc.path || 'n/a', 40))));
           row.appendChild(h('td', {}, statusChip(sc.status)));
           row.appendChild(h('td', {}, h('div', { class: 'progress', title: `${pct}%` }, h('div', { class: 'progress-bar', style: { width: `${pct}%` } }))));
@@ -776,7 +817,7 @@ export async function renderScanDetail(root, ctx, id) {
         breadcrumb(projectName
           ? [{ label: 'Projects', href: '#/projects' }, { label: projectName, href: `#/projects/${encodeURIComponent(sc.project_id)}` }, { label: 'Scan history', href: '#/scans' }, { label: sc.id }]
           : [{ label: 'Scan history', href: '#/scans' }, { label: sc.id }]),
-        pageHeader(projectName ? `${projectName} scan` : 'Scan', sc.id, headerActions),
+        pageHeader(projectName ? `${projectName} scan` : 'Scan', sc.trigger === 'app_run' ? `${sc.id} · Live app scan` : sc.id, headerActions),
       );
 
       const summary = sc.summary || null;
@@ -795,7 +836,7 @@ export async function renderScanDetail(root, ctx, id) {
         { label: 'Stage', value: sc.stage || 'n/a' },
         { label: 'Target', value: h('span', { class: 'mono break' }, sc.target || 'n/a') },
         { label: 'Path', value: h('span', { class: 'mono break' }, sc.path || 'n/a') },
-        { label: 'Trigger', value: sc.trigger || 'n/a' },
+        { label: 'Trigger', value: sc.trigger === 'app_run' ? 'Live app scan (started automatically)' : (sc.trigger || 'n/a') },
         { label: 'Origin', value: sc.origin || 'n/a' },
         { label: 'Created', value: fmtTimestamp(sc.created_at) },
         { label: 'Started', value: fmtTimestamp(sc.started_at) },

@@ -288,7 +288,7 @@ export async function renderOverview(root, ctx) {
       },
       h('div', { class: 'recent-scan-main' },
         h('div', { class: 'cell-main' }, projectNameMap.get(sc.project_id) || sc.project_id),
-        h('div', { class: 'cell-sub' }, `${(sc.types || []).map((t) => labelEngine(t)).join(', ')} · ${sc.status}`),
+        h('div', { class: 'cell-sub' }, `${(sc.types || []).map((t) => labelEngine(t)).join(', ')} · ${sc.status}${sc.trigger === 'app_run' ? ' · Live app scan' : ''}`),
       ),
       h('div', { class: 'recent-scan-meta' },
         h('div', { class: 'cell-main' }, `${fmtInt(total)} finding${total === 1 ? '' : 's'}`),

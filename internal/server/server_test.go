@@ -453,6 +453,17 @@ func TestEndToEndScanJobOverServer(t *testing.T) {
 	}
 	projectID := decodeMap(t, body)["id"].(string)
 
+	status, body = doReq(t, admin, http.MethodGet, base+"/api/projects/"+projectID+"/app-run", nil, false, "")
+	if status != 200 || !strings.Contains(string(body), `"dockerfile":false`) {
+		t.Fatalf("app-run detection for project without Dockerfile: %d %s", status, body)
+	}
+	status, body = doReq(t, admin, http.MethodPost, base+"/api/scans", map[string]any{
+		"project_id": projectID, "types": []string{"sast"}, "path": repo, "run_app": true,
+	}, true, "")
+	if status != 400 || !strings.Contains(string(body), "cannot start the app automatically") {
+		t.Fatalf("run_app without Dockerfile: %d %s", status, body)
+	}
+
 	status, body = doReq(t, admin, http.MethodPost, base+"/api/scans", map[string]any{
 		"project_id": projectID, "types": []string{"sast", "secrets"}, "path": repo,
 		"config": map[string]any{"max_file_bytes": 2 * 1024 * 1024},

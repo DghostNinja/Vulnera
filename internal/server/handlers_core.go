@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"vulnera/internal/apprun"
 	"vulnera/internal/benchmark"
 	"vulnera/internal/engine/sca"
 	"vulnera/internal/engine/tools"
@@ -238,6 +239,43 @@ func (s *Server) handleGetProject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
+func (s *Server) handleProjectAppRun(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireUser(w, r)
+	if !ok {
+		return
+	}
+	p, err := s.store.GetProject(r.PathValue("id"))
+	if err != nil {
+		if store.IsNotFound(err) {
+			writeError(w, http.StatusNotFound, "project not found")
+		} else {
+			writeError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	if !s.canAccessProject(u, p.ID) {
+		writeError(w, http.StatusForbidden, "project access denied")
+		return
+	}
+	resp := map[string]any{"available": false, "dockerfile": false, "port": 0, "reason": ""}
+	plan, derr := apprun.Detect(p.Path)
+	if derr != nil {
+		resp["reason"] = derr.Error()
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	resp["dockerfile"] = true
+	resp["port"] = plan.Port
+	if derr := apprun.DockerAvailable(); derr != nil {
+		resp["reason"] = derr.Error()
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+	resp["available"] = true
+	resp["reason"] = fmt.Sprintf("Starts %s in a disposable container on port %d", plan.Dockerfile, plan.Port)
+	writeJSON(w, http.StatusOK, resp)
+}
+
 func (s *Server) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.requireRoles(w, r, "admin", "analyst")
 	if !ok {
@@ -437,6 +475,7 @@ type createScanRequest struct {
 	ProtectedPaths []string          `json:"protected_paths"`
 	FailOn         string            `json:"fail_on"`
 	DiffBase       string            `json:"diff_base"`
+	RunApp         bool              `json:"run_app"`
 	Config         *model.ScanConfig `json:"config"`
 }
 
@@ -533,6 +572,9 @@ func (s *Server) handleCreateScan(w http.ResponseWriter, r *http.Request) {
 	if req.DiffBase != "" {
 		cfg.DiffBase = req.DiffBase
 	}
+	if req.RunApp && strings.TrimSpace(cfg.Target) == "" {
+		cfg.RunApp = true
+	}
 	if cfg.Path == "" {
 		cfg.Path = project.Path
 	}
@@ -544,6 +586,16 @@ func (s *Server) handleCreateScan(w http.ResponseWriter, r *http.Request) {
 	if len(types) == 0 {
 		writeError(w, http.StatusBadRequest, "at least one scan type is required")
 		return
+	}
+	if cfg.RunApp {
+		if _, derr := apprun.Detect(cfg.Path); derr != nil {
+			writeError(w, http.StatusBadRequest, "cannot start the app automatically: "+derr.Error())
+			return
+		}
+		if derr := apprun.DockerAvailable(); derr != nil {
+			writeError(w, http.StatusBadRequest, "cannot start the app automatically: "+derr.Error())
+			return
+		}
 	}
 	cfg.Types = types
 	// Defaults from server config when the request omits them.

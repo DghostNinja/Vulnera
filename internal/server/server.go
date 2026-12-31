@@ -299,6 +299,7 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("POST /api/projects/{id}/upload", s.handleUploadProject)
 	m.HandleFunc("POST /api/projects/{id}/git", s.handleProjectGit)
 	m.HandleFunc("POST /api/projects/{id}/sync", s.handleSyncProject)
+	m.HandleFunc("GET /api/projects/{id}/app-run", s.handleProjectAppRun)
 	m.HandleFunc("GET /api/projects/{id}/threat-model", s.handleGetThreatModel)
 	m.HandleFunc("POST /api/projects/{id}/threat-model", s.handleGenerateThreatModel)
 	m.HandleFunc("GET /api/projects/{id}/members", s.handleListMembers)
