@@ -58,6 +58,36 @@ func (s *Store) GetUserByUsername(username string) (*model.User, error) {
 	return scanUser(s.db.QueryRow(`SELECT `+userCols+` FROM users WHERE username=?`, username))
 }
 
+// FindUserForLogin accepts the username or, when unambiguous, the displayed
+// display name. Exact username wins; otherwise a single case-insensitive
+// match on username or display name is accepted.
+func (s *Store) FindUserForLogin(login string) (*model.User, error) {
+	login = strings.TrimSpace(login)
+	if login == "" {
+		return nil, sql.ErrNoRows
+	}
+	if u, err := s.GetUserByUsername(login); err == nil {
+		return u, nil
+	}
+	rows, err := s.db.Query(`SELECT `+userCols+` FROM users WHERE lower(username)=lower(?) OR lower(display_name)=lower(?)`, login, login)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var matches []*model.User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		matches = append(matches, u)
+	}
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	return nil, sql.ErrNoRows
+}
+
 func (s *Store) ListUsers() ([]model.User, error) {
 	rows, err := s.db.Query(`SELECT ` + userCols + ` FROM users ORDER BY created_at ASC`)
 	if err != nil {

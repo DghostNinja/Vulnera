@@ -40,7 +40,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Username = strings.TrimSpace(req.Username)
-	u, err := s.store.GetUserByUsername(req.Username)
+	u, err := s.store.FindUserForLogin(req.Username)
 	if err != nil || !VerifyPassword(req.Password, u.PasswordHash) {
 		s.audit(r, req.Username, "login.failed", "auth", "invalid credentials")
 		writeError(w, http.StatusUnauthorized, "invalid username or password")
