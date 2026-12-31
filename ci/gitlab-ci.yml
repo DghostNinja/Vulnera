@@ -1,18 +1,42 @@
 stages:
   - security
 
+variables:
+  GIT_DEPTH: "0"
+
 vulnera:
   stage: security
   image: golang:1.24-bookworm
+  variables:
+    VULNERA_DATA_DIR: /tmp/vulnera-data
+  before_script:
+    - mkdir -p /tmp/vulnera-bin
+    - git clone --depth 1 https://github.com/DghostNinja/Vulnera.git /tmp/vulnera-src
+    - (cd /tmp/vulnera-src && CGO_ENABLED=1 go build -o /tmp/vulnera-bin/vulnera ./cmd/vulnera)
+    - export PATH="/tmp/vulnera-bin:$PATH"
   script:
-    - go build -o vulnera ./cmd/vulnera
-    - ./vulnera scan . --format sarif --out vulnera.sarif || true
-    - ./vulnera scan . --fail-on high
+    - |
+      set +e
+      if [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ]; then
+        vulnera scan . --data-dir "$VULNERA_DATA_DIR" --diff-base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --format sarif --out vulnera.sarif --fail-on high
+      else
+        vulnera scan . --data-dir "$VULNERA_DATA_DIR" --format sarif --out vulnera.sarif --fail-on high
+      fi
+      status=$?
+      mkdir -p vulnera-reports
+      if [ -f "$VULNERA_DATA_DIR/vulnera.db" ]; then
+        vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind tech --format pdf --out vulnera-reports/vulnera-technical.pdf || true
+        vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind exec --format pdf --out vulnera-reports/vulnera-executive.pdf || true
+        vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind tech --format html --out vulnera-reports/vulnera-technical.html || true
+        vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind exec --format html --out vulnera-reports/vulnera-executive.html || true
+      fi
+      exit $status
   artifacts:
     when: always
     paths:
       - vulnera.sarif
-    expire_in: 30 days
+      - vulnera-reports/
+    expire_in: 14 days
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

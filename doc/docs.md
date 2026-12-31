@@ -272,6 +272,175 @@ The **Stored reports** table shows which codebase and scan each report belongs t
 
 **CI/CD** shows copy-paste workflow snippets for GitHub Actions, GitLab CI, Jenkins, Bitbucket and generic pipelines. The same gate works from the CLI with exit code 0 (pass), 1 (failed) or 2 (error).
 
+### CI/CD pipeline setup
+
+Ready-to-copy templates live in the repository under `ci/`: `ci/github-actions.yml`, `ci/gitlab-ci.yml`, `ci/bitbucket-pipelines.yml` and `ci/generic.sh`.
+
+#### GitHub Actions
+
+The GitHub Actions workflow is verified end to end on a real pull request. It does four things in one job:
+
+1. Checks out your repository with full git history, then checks out the public `DghostNinja/Vulnera` source and builds the `vulnera` binary on the runner. Go 1.24 and CGO are required; the `ubuntu-latest` runner already has a C compiler.
+2. On pull requests, fetches the base branch, scans only changed lines with `--diff-base origin/<base>`, posts inline review comments with `--pr owner/repo#number`, and fails the gate only on findings in changed code. Pre-existing findings outside the changed lines are reported in the log as hidden and do not fail the PR.
+3. On pushes to `main` and manual `workflow_dispatch`, scans the whole checkout.
+4. Always generates and uploads the `vulnera-reports` artifact with technical and executive PDF and HTML reports, even when the gate fails. It also uploads `vulnera.sarif` to GitHub code scanning.
+
+Copy `ci/github-actions.yml` to `.github/workflows/vulnera.yml`, commit it, push a branch and open a pull request. To install the workflow without copying it by hand, create the file in `.github/workflows/` from the repository copy.
+
+The complete workflow is:
+
+```yaml
+name: Vulnera Security Scan
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+jobs:
+  vulnera:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout Vulnera scanner
+        uses: actions/checkout@v4
+        with:
+          repository: DghostNinja/Vulnera
+          ref: main
+          path: .vulnera-src
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+
+      - name: Build Vulnera
+        run: |
+          cd .vulnera-src
+          CGO_ENABLED=1 go build -o "$GITHUB_WORKSPACE/vulnera" ./cmd/vulnera
+          cd "$GITHUB_WORKSPACE"
+          rm -rf .vulnera-src
+
+      - name: Fetch base branch for pull request diff
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "${{ github.base_ref }}"
+
+      - name: Scan and enforce gate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VULNERA_DATA_DIR: ${{ runner.temp }}/vulnera-data
+        run: |
+          set +e
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            ./vulnera scan . \
+              --data-dir "$VULNERA_DATA_DIR" \
+              --diff-base "origin/${{ github.base_ref }}" \
+              --pr "${{ github.repository }}#${{ github.event.pull_request.number }}" \
+              --token-env GITHUB_TOKEN \
+              --format sarif \
+              --out vulnera.sarif \
+              --fail-on high
+          else
+            ./vulnera scan . \
+              --data-dir "$VULNERA_DATA_DIR" \
+              --format sarif \
+              --out vulnera.sarif \
+              --fail-on high
+          fi
+          status=$?
+          echo "SCAN_EXIT=$status" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Generate technical and executive reports
+        if: always()
+        env:
+          VULNERA_DATA_DIR: ${{ runner.temp }}/vulnera-data
+        run: |
+          mkdir -p vulnera-reports
+          if [ -f "$VULNERA_DATA_DIR/vulnera.db" ]; then
+            ./vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind tech --format pdf --out vulnera-reports/vulnera-technical.pdf
+            ./vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind exec --format pdf --out vulnera-reports/vulnera-executive.pdf
+            ./vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind tech --format html --out vulnera-reports/vulnera-technical.html
+            ./vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind exec --format html --out vulnera-reports/vulnera-executive.html
+          else
+            echo "No scan database found; skipping report generation."
+          fi
+
+      - name: Upload technical and executive reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulnera-reports
+          path: vulnera-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload SARIF results
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: vulnera.sarif
+          category: vulnera
+
+      - name: Fail when the security gate fails
+        if: env.SCAN_EXIT != '0'
+        run: |
+          echo "Vulnera scan or gate failed (exit $SCAN_EXIT). Review the PR review, workflow log and vulnera-reports artifact."
+          exit 1
+```
+
+**CI token and permissions**
+
+- No personal access token is needed for normal GitHub Actions use. The workflow uses the built-in `secrets.GITHUB_TOKEN` and passes it to the scanner as the environment variable `GITHUB_TOKEN`. The scanner reads it with `--token-env GITHUB_TOKEN`; the token is never put on the command line.
+- The workflow must declare these permissions: `contents: read`, `pull-requests: write` to post the review and inline comments, and `security-events: write` to upload SARIF. They are already in the YAML above.
+- If your organisation restricts `GITHUB_TOKEN`, or you want a dedicated token, create a secret named `VULNERA_GITHUB_TOKEN` with pull request write and contents read access. Replace the scan step env with `GITHUB_TOKEN: ${{ secrets.VULNERA_GITHUB_TOKEN }}`; `--token-env GITHUB_TOKEN` stays the same.
+- If you work from a private Vulnera fork instead of the public `DghostNinja/Vulnera` repository, add `token: ${{ secrets.VULNERA_REPO_TOKEN }}` to the `Checkout Vulnera scanner` step and point `repository:` at your fork. Use a read-only token scoped to that repository.
+- Do not commit tokens, pass them in workflow command arguments, or print them in logs. Secrets should be stored in GitHub repository or organisation secrets and referenced through `${{ secrets.NAME }}`.
+- The same token pattern applies outside CI when importing a private repository into the Vulnera server: create an environment variable holding the token and pass `--token-env GITHUB_TOKEN` to `vulnera import --git ...`. Never embed a token in a repository URL.
+
+**Reports and SARIF artifacts**
+
+- Open the workflow run page, scroll to **Artifacts**, and download `vulnera-reports`. It contains `vulnera-technical.pdf`, `vulnera-executive.pdf`, `vulnera-technical.html` and `vulnera-executive.html`, retained for 14 days.
+- Reports are generated with `vulnera report --scan latest --kind tech|exec --format pdf|html` against the same `--data-dir` used by the scan. Reports are generated even when the gate fails, so users can download evidence before fixing findings.
+- SARIF is uploaded to GitHub code scanning when the repository supports it. The upload step has `continue-on-error: true` so a repository without code scanning enabled does not break the rest of the pipeline; reports and gate still work.
+
+**Gate behaviour**
+
+- `--fail-on high` makes the scan return exit code 1 when a finding at or above high severity is in scope. On pull requests, only changed lines count. On push and manual runs, the whole checkout counts.
+- The workflow captures the scan exit code and keeps running the report and SARIF steps, then fails in a separate final step named `Fail when the security gate fails`. A red check therefore means the security gate failed, not that the build or report steps were skipped. Check the job steps to confirm: build, scan, reports, report upload, SARIF upload and gate failure are separate steps.
+- Exit codes from the CLI are 0 for pass, 1 for gate failure and 2 for an error. On a pull request with no high or critical changed findings, the gate step is skipped and the check is green.
+- Important: the sample workflow opens a pull request review only when `--pr` is supplied and the token can write pull requests. `--diff-base` must point at a fetched ref. On GitHub Actions, `fetch-depth: 0` and the `git fetch origin <base>` step provide this.
+
+#### GitLab CI
+
+Copy `ci/gitlab-ci.yml` to `.gitlab-ci.yml`. It builds Vulnera from the public repository in a `golang:1.24-bookworm` job, scans merge request diffs using `CI_MERGE_REQUEST_DIFF_BASE_SHA` when available, scans full branches on the default branch, and always stores `vulnera.sarif` and the four report files as job artifacts for 14 days. The CLI gate exits 1 in the job on failing findings.
+
+GitLab does not use the GitHub pull request review API, so inline merge request comments are not posted by this template. Its gate and artifacts use the same commands verified in the GitHub workflow. If you clone a private Vulnera repository in GitLab, use a masked CI/CD variable and a deploy token or `CI_JOB_TOKEN` in the clone URL instead of a literal token.
+
+#### Bitbucket Pipelines and generic runners
+
+- `ci/bitbucket-pipelines.yml` runs the same build, full scan, gate, and report/SARIF artifact export. It uses the `golang:1.24-bookworm` image and clones the public Vulnera repository. Adjust the clone source for a private fork. It does not include a Bitbucket pull request diff gate; pass your own diff base if you add one.
+- `ci/generic.sh` expects the `vulnera` binary already on `PATH` and uses `VULNERA_DATA_DIR` for the shared data directory. It scans, runs the gate, and writes the SARIF and four reports even when the gate fails.
+- The Jenkinsfile and other snippets shown on the CI/CD page use the same CLI commands. They are starting points for self-hosted runners; install or build Vulnera before running them.
+
+As with all scanners, a green PR check only means no in-scope changed finding met the severity threshold. Existing findings on unchanged lines are outside the pull request scope by design.
+
+**What has been tested:** the GitHub Actions workflow was run live on pull requests, covering build from source, changed-line scanning, inline PR review comments, the security gate failing on a high finding, the gate passing on a clean PR, the `vulnera-reports` artifact with technical and executive PDF/HTML reports, and SARIF upload to code scanning. The generic shell script was run locally with the built binary, including report generation after a gate failure. GitLab CI and Bitbucket Pipelines pass YAML syntax checks and use the same CLI commands. The Jenkinsfile is a starter snippet. None of the GitLab, Bitbucket or Jenkins templates has been run on those hosted CI services; treat them as starting points and run one pipeline before relying on them for enforcement.
+
+
 Common CLI commands:
 
     vulnera scan ./project

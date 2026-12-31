@@ -204,7 +204,16 @@ Use one service at a time on a data volume. The tools image targets linux/amd64.
 ## Automation, triage and proof
 
 - **Proof-based confirmation**: DAST and API findings carry reproduction proof (request, response excerpt, HTTP status, timing). Safe GET proofs can be replayed from the finding page to confirm they still reproduce.
-- **Pull-request scanning**: `vulnera scan . --diff-base origin/main --pr owner/repo#123 --fail-on high` scans only changed lines, posts inline GitHub review comments, and fails the gate only on new or changed findings. CI/CD page includes a ready GitHub Actions workflow.
+- **Pull-request scanning**: `vulnera scan . --diff-base origin/main --pr owner/repo#123 --fail-on high` scans only changed lines, posts inline GitHub review comments, and fails the gate only on new or changed findings.
+
+## CI/CD
+
+Ready-to-copy templates live in `ci/`, with a complete setup guide in `doc/docs.md` under **CI/CD pipeline setup**.
+
+- **GitHub Actions**: copy `ci/github-actions.yml` to `.github/workflows/vulnera.yml`. It builds Vulnera on the runner, scans changed PR lines with inline review comments, gates on high severity, uploads SARIF to code scanning, and always publishes `vulnera-reports` as an artifact with technical and executive PDF and HTML reports. The workflow is verified end to end on a real pull request.
+- **Token and permissions**: normal GitHub Actions use the built-in `secrets.GITHUB_TOKEN` passed as `GITHUB_TOKEN`; the workflow declares `contents: read`, `pull-requests: write` and `security-events: write`. For restricted organisations or a private Vulnera fork, use repository secrets named `VULNERA_GITHUB_TOKEN` and `VULNERA_REPO_TOKEN`; never put tokens on command lines or commit them. For private repositories imported into the server, use `vulnera import --git ... --token-env GITHUB_TOKEN`.
+- **Gate behaviour**: `--fail-on high` exits 1 on a failing finding; exit 0 passes and exit 2 is an error. The workflow keeps report generation and artifact upload running even when the gate fails, then fails in a separate final gate step so a red check is clear.
+- **GitLab, Bitbucket, Jenkins and generic runners**: templates use the same CLI commands. GitLab CI scans merge request diffs and stores SARIF plus reports as artifacts; GitLab/Bitbucket/Jenkins do not receive GitHub inline PR comments from the CLI. See `ci/gitlab-ci.yml`, `ci/bitbucket-pipelines.yml`, `ci/generic.sh` and the CI/CD page snippets.
 - **Triage workflow**: findings get SLA due dates by severity, can be assigned, accepted-risk waived with an expiry date, and pushed to GitHub Issues in one click. Waived findings stop alerting and gate failures until expiry.
 - **Scheduled scans and alerts**: schedule recurring scans per project from Settings, and send alerts through generic HMAC-signed webhooks, Slack, Discord, Telegram or email. Events: `scan.completed`, `finding.new_high`.
 - **AI budget cap**: optional monthly USD limit for external AI providers only. Local providers keep working when the cap is hit.

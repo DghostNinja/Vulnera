@@ -5,8 +5,23 @@ pipelines:
     - step:
         name: Vulnera security scan
         script:
-          - go build -o vulnera ./cmd/vulnera
-          - ./vulnera scan . --format sarif --out vulnera.sarif || true
-          - ./vulnera scan . --fail-on high
+          - export VULNERA_DATA_DIR=/tmp/vulnera-data
+          - mkdir -p /tmp/vulnera-bin
+          - git clone --depth 1 https://github.com/DghostNinja/Vulnera.git /tmp/vulnera-src
+          - (cd /tmp/vulnera-src && CGO_ENABLED=1 go build -o /tmp/vulnera-bin/vulnera ./cmd/vulnera)
+          - export PATH="/tmp/vulnera-bin:$PATH"
+          - |
+            set +e
+            vulnera scan . --data-dir "$VULNERA_DATA_DIR" --format sarif --out vulnera.sarif --fail-on high
+            status=$?
+            mkdir -p vulnera-reports
+            if [ -f "$VULNERA_DATA_DIR/vulnera.db" ]; then
+              vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind tech --format pdf --out vulnera-reports/vulnera-technical.pdf || true
+              vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind exec --format pdf --out vulnera-reports/vulnera-executive.pdf || true
+              vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind tech --format html --out vulnera-reports/vulnera-technical.html || true
+              vulnera report --data-dir "$VULNERA_DATA_DIR" --scan latest --kind exec --format html --out vulnera-reports/vulnera-executive.html || true
+            fi
+            exit $status
         artifacts:
           - vulnera.sarif
+          - vulnera-reports/**
