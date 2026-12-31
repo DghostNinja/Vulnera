@@ -390,7 +390,7 @@ func (r *Router) Complete(ctx context.Context, req Request) (Response, error) {
 	candidates, err := r.chooseCandidates(cfg, req)
 	if err != nil {
 		if r.store != nil {
-			r.recordAudit(model.AIAuditEntry{Provider: req.Provider, Model: req.Model, Task: req.Task, Error: err.Error()})
+			r.recordAudit(model.AIAuditEntry{Provider: req.Provider, Model: req.Model, Task: req.Task, ScanID: req.ScanID, Error: err.Error()})
 		}
 		return Response{}, err
 	}
@@ -400,7 +400,7 @@ func (r *Router) Complete(ctx context.Context, req Request) (Response, error) {
 		pcfg := cfg.AI.Providers[prov]
 		modelName := modelFor(cfg, pcfg, req.Task, req.Model)
 		r.recordAudit(model.AIAuditEntry{
-			Provider: prov, Model: modelName, Task: req.Task, Redactions: redactions,
+			Provider: prov, Model: modelName, Task: req.Task, ScanID: req.ScanID, Redactions: redactions,
 			Error: perr.Error(), External: r.isExternal(pcfg),
 		})
 		return Response{}, perr
@@ -416,7 +416,7 @@ func (r *Router) Complete(ctx context.Context, req Request) (Response, error) {
 		if ferr != nil {
 			lastErr = ferr
 			r.recordAudit(model.AIAuditEntry{
-				Provider: name, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task,
+				Provider: name, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task, ScanID: req.ScanID,
 				Redactions: redactions, Error: ferr.Error(), External: r.isExternal(pcfg),
 			})
 			continue
@@ -426,7 +426,7 @@ func (r *Router) Complete(ctx context.Context, req Request) (Response, error) {
 			if spent >= cfg.AI.MonthlyBudgetUSD {
 				lastErr = fmt.Errorf("monthly AI budget exceeded: spent $%.2f of $%.2f limit; local providers still allowed", spent, cfg.AI.MonthlyBudgetUSD)
 				r.recordAudit(model.AIAuditEntry{
-					Provider: name, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task,
+					Provider: name, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task, ScanID: req.ScanID,
 					Redactions: redactions, Error: lastErr.Error(), External: true,
 				})
 				continue
@@ -448,7 +448,7 @@ func (r *Router) Complete(ctx context.Context, req Request) (Response, error) {
 		if cerr != nil {
 			lastErr = cerr
 			r.recordAudit(model.AIAuditEntry{
-				Provider: name, Model: modelName, Task: req.Task, Redactions: redactions,
+				Provider: name, Model: modelName, Task: req.Task, ScanID: req.ScanID, Redactions: redactions,
 				DurationMS: dur, Error: cerr.Error(), External: external,
 			})
 			if ctx.Err() != nil {
@@ -476,7 +476,7 @@ func (r *Router) Complete(ctx context.Context, req Request) (Response, error) {
 			resp.Model = modelName
 		}
 		r.recordAudit(model.AIAuditEntry{
-			Provider: name, Model: resp.Model, Task: req.Task,
+			Provider: name, Model: resp.Model, Task: req.Task, ScanID: req.ScanID,
 			PromptTokens: promptTokens, CompletionTokens: completionTokens,
 			CostUSD: cost, Redactions: redactions, DurationMS: dur, External: external,
 		})
@@ -505,7 +505,7 @@ func (r *Router) Stream(ctx context.Context, req Request, out chan<- string) (Re
 	}
 	candidates, err := r.chooseCandidates(cfg, req)
 	if err != nil {
-		r.recordAudit(model.AIAuditEntry{Provider: req.Provider, Model: req.Model, Task: req.Task, Error: err.Error()})
+		r.recordAudit(model.AIAuditEntry{Provider: req.Provider, Model: req.Model, Task: req.Task, ScanID: req.ScanID, Error: err.Error()})
 		return Response{}, err
 	}
 	prepared, redactions, perr := prepareRequest(req)
@@ -513,7 +513,7 @@ func (r *Router) Stream(ctx context.Context, req Request, out chan<- string) (Re
 		prov := candidates[0]
 		pcfg := cfg.AI.Providers[prov]
 		r.recordAudit(model.AIAuditEntry{
-			Provider: prov, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task,
+			Provider: prov, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task, ScanID: req.ScanID,
 			Redactions: redactions, Error: perr.Error(), External: r.isExternal(pcfg),
 		})
 		return Response{}, perr
@@ -529,7 +529,7 @@ func (r *Router) Stream(ctx context.Context, req Request, out chan<- string) (Re
 		if ferr != nil {
 			lastErr = ferr
 			r.recordAudit(model.AIAuditEntry{
-				Provider: name, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task,
+				Provider: name, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task, ScanID: req.ScanID,
 				Redactions: redactions, Error: ferr.Error(), External: r.isExternal(pcfg),
 			})
 			continue
@@ -539,7 +539,7 @@ func (r *Router) Stream(ctx context.Context, req Request, out chan<- string) (Re
 			if spent >= cfg.AI.MonthlyBudgetUSD {
 				lastErr = fmt.Errorf("monthly AI budget exceeded: spent $%.2f of $%.2f limit; local providers still allowed", spent, cfg.AI.MonthlyBudgetUSD)
 				r.recordAudit(model.AIAuditEntry{
-					Provider: name, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task,
+					Provider: name, Model: modelFor(cfg, pcfg, req.Task, req.Model), Task: req.Task, ScanID: req.ScanID,
 					Redactions: redactions, Error: lastErr.Error(), External: true,
 				})
 				continue
@@ -575,7 +575,7 @@ func (r *Router) Stream(ctx context.Context, req Request, out chan<- string) (Re
 		if streamErr != nil {
 			lastErr = streamErr
 			r.recordAudit(model.AIAuditEntry{
-				Provider: name, Model: modelName, Task: req.Task, Redactions: redactions,
+				Provider: name, Model: modelName, Task: req.Task, ScanID: req.ScanID, Redactions: redactions,
 				DurationMS: dur, Error: streamErr.Error(), External: external,
 			})
 			if ctx.Err() != nil {
@@ -587,7 +587,7 @@ func (r *Router) Stream(ctx context.Context, req Request, out chan<- string) (Re
 		if text == "" && ctx.Err() == nil {
 			lastErr = fmt.Errorf("provider %q returned an empty response", name)
 			r.recordAudit(model.AIAuditEntry{
-				Provider: name, Model: modelName, Task: req.Task, Redactions: redactions,
+				Provider: name, Model: modelName, Task: req.Task, ScanID: req.ScanID, Redactions: redactions,
 				DurationMS: dur, Error: lastErr.Error(), External: external,
 			})
 			continue
@@ -602,7 +602,7 @@ func (r *Router) Stream(ctx context.Context, req Request, out chan<- string) (Re
 			Redactions: redactions, External: external,
 		}
 		r.recordAudit(model.AIAuditEntry{
-			Provider: name, Model: modelName, Task: req.Task,
+			Provider: name, Model: modelName, Task: req.Task, ScanID: req.ScanID,
 			PromptTokens: promptTokens, CompletionTokens: completionTokens,
 			CostUSD: cost, Redactions: redactions, DurationMS: dur, External: external,
 		})
@@ -641,4 +641,20 @@ func (r *Router) TestProvider(ctx context.Context, name, userID string) ([]strin
 		}
 	}
 	return models, nil
+}
+
+// DefaultModelIdentity returns the configured default provider and model.
+func (r *Router) DefaultModelIdentity() (provider, model string) {
+	if r == nil {
+		return "", ""
+	}
+	cfg := r.Config()
+	if cfg == nil {
+		return "", ""
+	}
+	provider = cfg.AI.DefaultProvider
+	if p, ok := cfg.AI.Providers[provider]; ok {
+		model = p.Model
+	}
+	return provider, model
 }

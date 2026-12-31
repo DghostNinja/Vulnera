@@ -225,7 +225,11 @@ Respond with a single JSON object and nothing else, using exactly this shape:
 // AIReview asks the configured model to triage the most uncertain findings.
 // It may downgrade findings to rejected when the model is highly confident a
 // finding is a false positive. It never confirms a finding.
-func AIReview(ctx context.Context, router *ai.Router, userID string, findings []model.Finding, root string, max int) ([]model.Finding, Stats, error) {
+func AIReview(ctx context.Context, router *ai.Router, userID string, findings []model.Finding, root string, max int, scanID ...string) ([]model.Finding, Stats, error) {
+	sid := ""
+	if len(scanID) > 0 {
+		sid = scanID[0]
+	}
 	var stats Stats
 	if router == nil || !router.HasUsableProvider() {
 		return findings, stats, ai.ErrNoProvider
@@ -276,11 +280,11 @@ func AIReview(ctx context.Context, router *ai.Router, userID string, findings []
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	type result struct {
-		idx     int
-		verdict Verdict
-		model   string
+		idx      int
+		verdict  Verdict
+		model    string
 		provider string
-		err     error
+		err      error
 	}
 	results := make([]result, 0, len(cands))
 	for _, c := range cands {
@@ -297,7 +301,7 @@ func AIReview(ctx context.Context, router *ai.Router, userID string, findings []
 			}
 			prompt := buildTriagePrompt(f, snippet)
 			resp, err := router.Complete(ctx, ai.Request{
-				Task: "triage", System: triageSystemPrompt, Prompt: prompt, UserID: userID,
+				Task: "triage", System: triageSystemPrompt, Prompt: prompt, UserID: userID, ScanID: sid,
 				MaxTokens: 1500, Temperature: 0,
 			})
 			r := result{idx: c.idx, err: err}

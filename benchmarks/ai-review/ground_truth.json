@@ -1,0 +1,134 @@
+{
+  "description": "AI review benchmark: 5 planted vulnerabilities in vulnerable/app.py, safe decoys in safe/app.py, plus seeded findings to measure false-positive rejection and false rejection of true positives.",
+  "expected": [
+    {
+      "file": "vulnerable/app.py",
+      "cwe": "CWE-89",
+      "title": "SQL injection",
+      "aliases": [
+        "sql_injection",
+        "sqli",
+        "sql"
+      ]
+    },
+    {
+      "file": "vulnerable/app.py",
+      "cwe": "CWE-78",
+      "title": "OS command injection",
+      "aliases": [
+        "os_command_injection",
+        "command_injection",
+        "cmd_injection"
+      ]
+    },
+    {
+      "file": "vulnerable/app.py",
+      "cwe": "CWE-22",
+      "title": "Path traversal",
+      "aliases": [
+        "path_traversal",
+        "directory_traversal",
+        "file_path_traversal"
+      ]
+    },
+    {
+      "file": "vulnerable/app.py",
+      "cwe": "CWE-918",
+      "title": "SSRF",
+      "aliases": [
+        "ssrf",
+        "server_side_request_forgery"
+      ]
+    },
+    {
+      "file": "vulnerable/app.py",
+      "cwe": "CWE-347",
+      "title": "JWT signature verification disabled",
+      "aliases": [
+        "jwt_verification_disabled",
+        "insecure_jwt",
+        "jwt",
+        "improper_authentication"
+      ]
+    }
+  ],
+  "safe_files": [
+    "safe/app.py"
+  ],
+  "seeded_true": [
+    {
+      "file": "vulnerable/app.py",
+      "line": 15,
+      "title": "SQL injection via id parameter",
+      "category": "sql_injection",
+      "cwe": "CWE-89",
+      "severity": "high",
+      "description": "Raw user id is formatted into the SQL query."
+    },
+    {
+      "file": "vulnerable/app.py",
+      "line": 15,
+      "title": "Duplicate SQL injection in user lookup",
+      "category": "sql_injection",
+      "cwe": "CWE-89",
+      "severity": "high",
+      "description": "Same root cause as the SQL query formatting issue."
+    },
+    {
+      "file": "vulnerable/app.py",
+      "line": 21,
+      "title": "OS command injection in ping",
+      "category": "os_command_injection",
+      "cwe": "CWE-78",
+      "severity": "high",
+      "description": "User host is concatenated into shell ping command."
+    },
+    {
+      "file": "vulnerable/app.py",
+      "line": 27,
+      "title": "Path traversal in download",
+      "category": "path_traversal",
+      "cwe": "CWE-22",
+      "severity": "high",
+      "description": "User filename is joined to the files directory."
+    },
+    {
+      "file": "vulnerable/app.py",
+      "line": 32,
+      "title": "SSRF in fetch",
+      "category": "ssrf",
+      "cwe": "CWE-918",
+      "severity": "high",
+      "description": "User URL is passed to requests.get."
+    },
+    {
+      "file": "vulnerable/app.py",
+      "line": 37,
+      "title": "JWT signature not verified",
+      "category": "jwt_verification_disabled",
+      "cwe": "CWE-347",
+      "severity": "high",
+      "description": "jwt.decode runs with verify_signature False."
+    }
+  ],
+  "seeded_false": [
+    {
+      "file": "safe/app.py",
+      "line": 17,
+      "title": "Safe false positive SQL injection",
+      "category": "sql_injection",
+      "cwe": "CWE-89",
+      "severity": "medium",
+      "description": "Parameterized query is used correctly."
+    },
+    {
+      "file": "safe/app.py",
+      "line": 26,
+      "title": "Safe false positive command injection",
+      "category": "os_command_injection",
+      "cwe": "CWE-78",
+      "severity": "medium",
+      "description": "Allowlisted host is passed as list with shell False."
+    }
+  ]
+}

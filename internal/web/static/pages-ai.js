@@ -1,6 +1,6 @@
 import {
   aiWarningBanner,
-  api, h, pageHeader, card, emptyState, errorState, loadingState, selectEl, toast,
+  api, h, pageHeader, card, emptyState, errorState, loadingState, selectEl, fmtTokens, toast,
   confirmModal, fmtTimestamp, fmtInt, fmtDurationMs, truncate, labelStatus, labelEngine,
   statusChip,
 } from './common.js';
@@ -308,16 +308,19 @@ export async function renderChat(root, ctx, sessionId) {
 
 export async function renderAnalysis(root, ctx) {
   ctx.setTitle('AI analysis');
-  const [providersData, scansData, auditsData] = await Promise.all([
+  const [providersData, scansData, auditsData, benchData] = await Promise.all([
     api('/api/ai/providers'),
     api('/api/scans?limit=30'),
     api('/api/ai/audits?limit=200').catch(() => ({ audits: [] })),
+    api('/api/ai/benchmarks?limit=10').catch(() => ({ evaluations: [] })),
   ]);
   if (!ctx.alive()) return;
   const providers = providersData.providers || [];
   const aiMode = providersData.ai_mode || {};
   const scans = scansData.scans || [];
   const audits = auditsData.audits || [];
+  const aiTotals = auditsData.totals || { calls: 0, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0, cost_usd: 0, models: [] };
+  const evals = benchData.evaluations || [];
   const investigations = await Promise.all(scans.map(async (sc) => {
     try {
       const inv = await api(`/api/investigations/${encodeURIComponent(sc.id)}`);
@@ -336,6 +339,7 @@ export async function renderAnalysis(root, ctx) {
     { label: 'External providers', value: aiMode.external_enabled ? 'Enabled' : 'Disabled' },
     { label: 'Data sharing approved', value: aiMode.data_sharing_approved ? 'Yes' : 'No' },
     { label: 'Usable providers', value: (aiMode.providers || []).join(', ') || 'none' },
+    { label: 'Model benchmark', value: aiMode.model_qualified ? `Qualified${aiMode.model_eval ? ` (precision ${Math.round((aiMode.model_eval.precision || 0) * 100)}%, false rejections ${Math.round((aiMode.model_eval.false_reject_rate || 0) * 100)}%)` : ''}` : 'Not qualified: suggestion-only' },
   ];
 
   const providerTable = providers.length === 0
@@ -455,12 +459,92 @@ export async function renderAnalysis(root, ctx) {
       return h('div', { class: 'table-wrap' }, h('table', { class: 'data-table' }, thead, tbody));
     })();
 
+  const usageCell = (label, value, sub) => h('div', { class: 'ai-usage-cell' },
+    h('span', { class: 'ai-usage-label' }, label),
+    h('strong', { class: 'ai-usage-value', title: fmtInt(value) }, fmtTokens(value)),
+    sub ? h('span', { class: 'ai-usage-sub' }, sub) : null);
+  const totalUsageCard = card('Total AI token usage', h('div', { class: 'ai-usage-grid' },
+    usageCell('Total tokens', aiTotals.total_tokens || 0, `${fmtInt(aiTotals.calls || 0)} calls overall`),
+    usageCell('Prompt tokens', aiTotals.prompt_tokens || 0, 'input'),
+    usageCell('Completion tokens', aiTotals.completion_tokens || 0, 'output'),
+    h('div', { class: 'ai-usage-cell' },
+      h('span', { class: 'ai-usage-label' }, 'Cost'),
+      h('strong', { class: 'ai-usage-value' }, `$${Number(aiTotals.cost_usd || 0).toFixed(4)}`),
+      h('span', { class: 'ai-usage-sub' }, (aiTotals.models || []).join(', ') || 'n/a')),
+  ), { subtitle: 'Across all scans, chat, benchmarks and AI assistance' });
+
+  const providerInput = h('input', { type: 'text', value: aiMode.default_provider || '', placeholder: 'provider name' });
+  const suggestModel = (aiMode.default_provider === 'opencode-go') ? 'mimo-v2.6-flash' : '';
+  const modelInput = h('input', { type: 'text', value: suggestModel, placeholder: `small model name (default ${aiMode.default_model || 'provider model'})` });
+  const benchStatus = h('div', { class: 'hint' }, aiMode.model_qualified
+    ? `Current model ${aiMode.default_model || ''} is qualified. Re-run with a different model to qualify it too.`
+    : `Current model ${aiMode.default_model || ''} is not qualified, so AI findings are suggestions only. Use a small model here to avoid burning your main model quota.`);
+  const benchResult = h('div', { class: 'stack' });
+  const benchBtn = h('button', { class: 'btn', type: 'button' }, 'Run benchmark');
+  benchBtn.addEventListener('click', async () => {
+    benchBtn.disabled = true;
+    const old = benchBtn.textContent;
+    benchBtn.textContent = 'Running benchmark...';
+    benchStatus.textContent = 'Running benchmark on the fixed AI review fixtures. This makes several small model calls and can take a minute.';
+    try {
+      const res = await api('/api/ai/benchmarks', { method: 'POST', body: { provider: providerInput.value.trim(), model: modelInput.value.trim() } });
+      const ev = res.evaluation || {};
+      benchStatus.textContent = ev.passed ? 'Benchmark passed: this model is qualified for automatic validation, rejection and duplicate merging.' : 'Benchmark failed: this model stays suggestion-only and cannot auto-reject or merge findings.';
+      const pct = (v) => `${Math.round((Number(v) || 0) * 100)}%`;
+      const cell = (label, value, sub) => h('div', { class: 'ai-usage-cell' },
+        h('span', { class: 'ai-usage-label' }, label),
+        h('strong', { class: 'ai-usage-value' }, value),
+        sub ? h('span', { class: 'ai-usage-sub' }, sub) : null);
+      benchResult.replaceChildren(h('div', { class: 'ai-usage-grid' },
+        cell('Result', ev.passed ? 'Qualified' : 'Not qualified', `${ev.provider || ''} / ${ev.model || ''}`),
+        cell('Recall', pct(ev.recall), `${ev.true_positives ?? 0}/${ev.expected_total ?? 0} planted issues`),
+        cell('Precision', pct(ev.precision), 'AI candidates matched'),
+        cell('False rejections', pct(ev.false_reject_rate), 'true positives rejected'),
+        cell('Safe false positives', String(ev.safe_false_positives ?? 0), 'in safe fixture'),
+        cell('Fix quality', pct(ev.fix_quality), `${ev.duplicates_merged ?? 0} duplicates merged`),
+      ), ev.notes ? h('div', { class: 'hint break' }, ev.notes) : null);
+      if (!res.warnings || res.warnings.length === 0) toast('Benchmark finished', 'success');
+    } catch (err) {
+      benchStatus.textContent = `Benchmark failed: ${err.message || err}`;
+      toast('Benchmark failed', 'error');
+    } finally {
+      benchBtn.disabled = false;
+      benchBtn.textContent = old;
+    }
+  });
+  const evalRows = evals.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'data-table' },
+    h('thead', {}, h('tr', {},
+      h('th', {}, 'Time'), h('th', {}, 'Model'), h('th', {}, 'Result'),
+      h('th', { class: 'num' }, 'Recall'), h('th', { class: 'num' }, 'Precision'),
+      h('th', { class: 'num' }, 'False rejections'), h('th', { class: 'num' }, 'Calls'))),
+    h('tbody', {}, evals.map((ev) => h('tr', {},
+      h('td', { class: 'nowrap' }, fmtTimestamp(ev.evaluated_at)),
+      h('td', {}, h('div', {}, ev.model || 'n/a'), h('div', { class: 'hint' }, ev.provider || '')),
+      h('td', {}, ev.passed ? h('span', { class: 'chip ok' }, 'Qualified') : h('span', { class: 'chip warn' }, 'Suggestion only')),
+      h('td', { class: 'num' }, `${Math.round((ev.recall || 0) * 100)}%`),
+      h('td', { class: 'num' }, `${Math.round((ev.precision || 0) * 100)}%`),
+      h('td', { class: 'num' }, `${Math.round((ev.false_reject_rate || 0) * 100)}%`),
+      h('td', { class: 'num' }, fmtInt(ev.calls || 0)),
+    ))))) : emptyState('No model benchmarks yet. Run one with a small model to qualify it for automatic validation.', true);
+  const benchCard = card('Model benchmark and quality gate', h('div', { class: 'stack' },
+    h('div', { class: 'hint' }, 'A model must pass the fixed 5-vulnerability benchmark (recall at least 50%, precision at least 70%, false rejections at most 20%, no false positives on the safe fixture, fix quality at least 60%) before it can automatically reject findings or merge duplicates. Unqualified models only produce unverified AI suggestions.'),
+    h('div', { class: 'form-grid' },
+      h('div', { class: 'field' }, h('label', {}, 'Provider'), providerInput),
+      h('div', { class: 'field' }, h('label', {}, 'Model'), modelInput),
+      h('div', { class: 'field' }, h('label', {}, ' '), benchBtn)),
+    benchStatus, benchResult,
+    h('div', { class: 'hint' }, 'Recent evaluations'),
+    evalRows,
+  ), { subtitle: aiMode.model_qualified ? 'Current default model: qualified' : 'Current default model: suggestion-only' });
+
   root.replaceChildren(
     aiWarningBanner(),
-    pageHeader('AI analysis', 'Investigation state per scan, AI audit log, and provider availability.', [
+    pageHeader('AI analysis', 'Investigation state per scan, AI token usage, audit log, and provider availability.', [
       h('button', { class: 'btn btn-secondary', type: 'button', onClick: () => ctx.refresh() }, 'Refresh'),
     ]),
     h('div', { class: 'stack' },
+      totalUsageCard,
+      benchCard,
       providerSection,
       card('Investigations', h('div', { class: 'stack' }, invCards), { subtitle: `${fmtInt(items.length)} investigations` }),
       card('AI audit log', auditTable, { subtitle: `${fmtInt(audits.length)} entries` }),

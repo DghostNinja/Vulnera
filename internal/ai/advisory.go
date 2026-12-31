@@ -16,6 +16,7 @@ import (
 type AdvisoryResearcher struct {
 	Router *Router
 	UserID string
+	ScanID string
 }
 
 func (a *AdvisoryResearcher) Name() string {
@@ -44,7 +45,7 @@ func (a *AdvisoryResearcher) ResearchAdvisories(ctx context.Context, ecosystem, 
 	system := "You are an application security advisory researcher. Return only a JSON array. Each item must have fields: id (CVE, GHSA, OSV, or PYSEC identifier), summary (short text), severity (critical, high, medium, low, or info), and aliases (array of strings). Do not include prose. Do not invent identifiers. If you do not know any advisories, return []."
 	prompt := fmt.Sprintf("Package: %s\nEcosystem: %s\nVersion: %s\nList known security advisories that affect this package version.", pkg, ecosystem, version)
 	resp, err := a.Router.Complete(ctx, Request{
-		Task: "intel", System: system, Prompt: prompt, UserID: a.UserID,
+		Task: "intel", System: system, Prompt: prompt, UserID: a.UserID, ScanID: a.ScanID,
 	})
 	if err != nil {
 		return nil, err
@@ -99,6 +100,7 @@ func stripCodeFence(s string) string {
 type InvestigationReviewer struct {
 	Router *Router
 	UserID string
+	ScanID string
 }
 
 func (r *InvestigationReviewer) Name() string {
@@ -133,7 +135,7 @@ func (r *InvestigationReviewer) ReviewFinding(ctx context.Context, f model.Findi
 	}
 	b.WriteString("List hypotheses and the evidence needed to confirm or reject this finding.")
 	resp, err := r.Router.Complete(ctx, Request{
-		Task: "reasoning", System: system, Prompt: b.String(), UserID: r.UserID,
+		Task: "reasoning", System: system, Prompt: b.String(), UserID: r.UserID, ScanID: r.ScanID,
 	})
 	if err != nil {
 		return "", err

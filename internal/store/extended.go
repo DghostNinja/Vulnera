@@ -116,8 +116,18 @@ func (s *Store) ensureExtraSchema() error {
 )`); err != nil {
 		return err
 	}
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS ai_model_evals (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  evaluated_at TEXT NOT NULL,
+  payload TEXT NOT NULL
+)`); err != nil {
+		return err
+	}
 	for _, stmt := range []string{
 		`ALTER TABLE chat_sessions ADD COLUMN scan_id TEXT`,
+		`ALTER TABLE ai_audits ADD COLUMN scan_id TEXT`,
 		`ALTER TABLE projects ADD COLUMN source_type TEXT DEFAULT ''`,
 		`ALTER TABLE projects ADD COLUMN source_ref TEXT DEFAULT ''`,
 	} {

@@ -362,6 +362,8 @@ func (s *Server) registerRoutes() {
 
 	m.HandleFunc("GET /api/ai/providers", s.handleAIProviders)
 	m.HandleFunc("POST /api/ai/test", s.handleAITest)
+	m.HandleFunc("GET /api/ai/benchmarks", s.handleListAIBenchmarks)
+	m.HandleFunc("POST /api/ai/benchmarks", s.handleRunAIBenchmark)
 	m.HandleFunc("GET /api/ai/chat/sessions", s.handleListChatSessions)
 	m.HandleFunc("POST /api/ai/chat/sessions", s.handleCreateChatSession)
 	m.HandleFunc("GET /api/ai/chat/sessions/{id}", s.handleGetChatSession)

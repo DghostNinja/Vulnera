@@ -659,6 +659,9 @@ func (s *Server) handleGetScan(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if u, err := s.store.AIUsageForScan(sc.ID); err == nil && u != nil && u.Calls > 0 {
+		sc.AIUsage = u
+	}
 	writeJSON(w, http.StatusOK, sc)
 }
 
@@ -1571,7 +1574,8 @@ func (s *Server) handleAIAudits(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"audits": entries})
+	totals, _ := s.store.AITokenTotals()
+	writeJSON(w, http.StatusOK, map[string]any{"audits": entries, "totals": totals})
 }
 
 // ---------- users (admin) ----------

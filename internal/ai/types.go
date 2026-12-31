@@ -30,6 +30,7 @@ type Request struct {
 	MaxTokens   int       `json:"max_tokens,omitempty"`
 	Temperature float64   `json:"temperature,omitempty"`
 	UserID      string    `json:"user_id,omitempty"`
+	ScanID      string    `json:"scan_id,omitempty"`
 }
 
 type Response struct {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"vulnera/internal/ai"
+	"vulnera/internal/aibench"
 	"vulnera/internal/config"
 	"vulnera/internal/keys"
 	"vulnera/internal/model"
@@ -124,7 +125,7 @@ func cmdServe(args []string, stdout, stderr io.Writer) int {
 
 func cmdAI(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return fail(stderr, "usage: vulnera ai status|test|chat")
+		return fail(stderr, "usage: vulnera ai status|test|chat|benchmark")
 	}
 	switch args[0] {
 	case "status":
@@ -133,6 +134,8 @@ func cmdAI(args []string, stdout, stderr io.Writer) int {
 		return cmdAITest(args[1:], stdout, stderr)
 	case "chat":
 		return cmdAIChat(args[1:], stdout, stderr)
+	case "benchmark":
+		return cmdAIBenchmark(args[1:], stdout, stderr)
 	default:
 		return fail(stderr, "unknown ai command %q", args[0])
 	}
@@ -167,6 +170,69 @@ func cmdAIStatus(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "AI unavailable: configure a provider in Settings")
 	}
 	return 0
+}
+
+func cmdAIBenchmark(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("ai benchmark", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	provider := fs.String("provider", "", "provider name (default from config).")
+	modelName := fs.String("model", "", "model to benchmark (default is the provider's configured model).")
+	dataDir := fs.String("data-dir", "", "data directory containing vulnera.db.")
+	benchDir := fs.String("dir", "", "benchmark fixture directory (default bundled benchmarks/ai-review).")
+	if _, err := parseFlexible(fs, args); err != nil {
+		return fail(stderr, "%v", err)
+	}
+	cfg, st, _, router, err := loadRuntime(*dataDir)
+	if err != nil {
+		return fail(stderr, "%v", err)
+	}
+	defer st.Close()
+	prov := strings.TrimSpace(*provider)
+	if prov == "" {
+		prov = cfg.AI.DefaultProvider
+	}
+	if prov == "" {
+		return fail(stderr, "no AI provider configured")
+	}
+	modelChoice := strings.TrimSpace(*modelName)
+	if modelChoice == "" {
+		if pcfg, ok := cfg.AI.Providers[prov]; ok {
+			modelChoice = pcfg.Model
+		}
+	}
+	if modelChoice == "" {
+		return fail(stderr, "no model specified for provider %s", prov)
+	}
+	fmt.Fprintf(stdout, "Benchmarking %s / %s (several small calls)...\n", prov, modelChoice)
+	dir := *benchDir
+	if dir == "" {
+		dir = aibench.DefaultDir()
+	}
+	ev, warnings, err := aibench.Run(context.Background(), dir, router, prov, modelChoice, "cli")
+	if err != nil {
+		return fail(stderr, "benchmark failed: %v", err)
+	}
+	if err := st.SaveAIModelEval(ev); err != nil {
+		return fail(stderr, "save benchmark result: %v", err)
+	}
+	fmt.Fprintf(stdout, "Provider: %s\nModel: %s\n", ev.Provider, ev.Model)
+	fmt.Fprintf(stdout, "Recall: %.0f%%  Precision: %.0f%%  False rejections: %.0f%%  Safe false positives: %d\n",
+		ev.Recall*100, ev.Precision*100, ev.FalseRejectRate*100, ev.SafeFalsePositives)
+	fmt.Fprintf(stdout, "Fix quality: %.0f%%  Duplicates merged: %d  Calls: %d  Tokens: %d prompt + %d completion\n",
+		ev.FixQuality*100, ev.DuplicatesMerged, ev.Calls, ev.PromptTokens, ev.CompletionTokens)
+	if ev.Passed {
+		fmt.Fprintln(stdout, "RESULT: QUALIFIED - automatic validation, rejection and duplicate merging are enabled for this model.")
+	} else {
+		fmt.Fprintln(stdout, "RESULT: NOT QUALIFIED - this model stays suggestion-only and cannot auto-reject or merge findings.")
+	}
+	fmt.Fprintf(stdout, "Notes: %s\n", ev.Notes)
+	for _, w := range warnings {
+		fmt.Fprintf(stdout, "Warning: %s\n", w)
+	}
+	if ev.Passed {
+		return 0
+	}
+	return 1
 }
 
 func cmdAITest(args []string, stdout, stderr io.Writer) int {

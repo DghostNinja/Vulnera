@@ -144,6 +144,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 			}
 		}
 	}
+	opts.ScanID = scanID
 	scan.Types = types
 	scan.Path = opts.Root
 	scan.Target = opts.Target
@@ -290,7 +291,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		Budget: 200, Workers: 4, Excludes: opts.Config.Excludes,
 	}
 	if opts.Config.AI && opts.AI != nil {
-		invOpts.AI = &ai.InvestigationReviewer{Router: opts.AI, UserID: opts.AIUser}
+		invOpts.AI = &ai.InvestigationReviewer{Router: opts.AI, UserID: opts.AIUser, ScanID: opts.ScanID}
 	}
 	updatedFindings, investigation, err := investigate.Run(ctx, verified, invOpts)
 	verified = updatedFindings
@@ -303,7 +304,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	// provider is usable. The model may reject low-confidence findings with
 	// high confidence; it can never confirm a finding.
 	if opts.Config.AI && opts.AI != nil && opts.AI.HasUsableProvider() {
-		triaged, tstats, terr := triage.AIReview(ctx, opts.AI, opts.AIUser, verified, opts.Root, 12)
+		triaged, tstats, terr := triage.AIReview(ctx, opts.AI, opts.AIUser, verified, opts.Root, 12, opts.ScanID)
 		verified = triaged
 		if terr != nil {
 			warnings = append(warnings, fmt.Sprintf("ai triage: %v", terr))
@@ -318,7 +319,18 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	// runs a second opinion on high/critical survivors and merges duplicates.
 	// AI can never confirm a finding and never invents code evidence.
 	if opts.Config.AI && opts.AI != nil && opts.AI.HasUsableProvider() {
-		ar := aireview.Run(ctx, opts.Root, verified, opts.AI, opts.AIUser, opts.Config.Excludes, opts.Config.MaxFileBytes)
+		provider, modelName := opts.AI.DefaultModelIdentity()
+		allowAuto := false
+		if opts.Store != nil && provider != "" && modelName != "" {
+			if ev, err := opts.Store.LatestAIModelEval(provider, modelName); err == nil && ev != nil && ev.Passed {
+				allowAuto = true
+			}
+		}
+		ar := aireview.RunWithOptions(ctx, aireview.RunOptions{
+			Root: opts.Root, Existing: verified, AI: opts.AI, UserID: opts.AIUser,
+			Excludes: opts.Config.Excludes, MaxFileBytes: opts.Config.MaxFileBytes,
+			AllowAutoValidation: allowAuto, Provider: provider, Model: modelName, ScanID: opts.ScanID,
+		})
 		verified = ar.Findings
 		warnings = append(warnings, ar.Warnings...)
 		progress(Progress{Stage: "ai-review", Findings: len(verified), Overall: 0.88})
@@ -407,7 +419,7 @@ func runEngine(ctx context.Context, name string, opts Options) engineResult {
 		}
 		var researcher sca.AdvisoryResearcher
 		if opts.Config.AI && opts.AI != nil {
-			researcher = &ai.AdvisoryResearcher{Router: opts.AI, UserID: opts.AIUser}
+			researcher = &ai.AdvisoryResearcher{Router: opts.AI, UserID: opts.AIUser, ScanID: opts.ScanID}
 		}
 		f, stats, w := sca.Scan(ctx, opts.Root, sca.Options{
 			Excludes: opts.Config.Excludes, MaxFileBytes: opts.Config.MaxFileBytes, IncludeTests: opts.Config.IncludeTests,

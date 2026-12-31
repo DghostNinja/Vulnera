@@ -365,6 +365,7 @@ type Scan struct {
 	Origin     string     `json:"origin,omitempty"`
 	Config     ScanConfig `json:"config"`
 	Summary    *Summary   `json:"summary,omitempty"`
+	AIUsage    *AIUsage   `json:"ai_usage,omitempty"`
 	Error      string     `json:"error,omitempty"`
 	StartedAt  *time.Time `json:"started_at,omitempty"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
@@ -500,6 +501,7 @@ type BenchmarkCase struct {
 type AIAuditEntry struct {
 	ID               string    `json:"id"`
 	Timestamp        time.Time `json:"timestamp"`
+	ScanID           string    `json:"scan_id,omitempty"`
 	Provider         string    `json:"provider"`
 	Model            string    `json:"model"`
 	Task             string    `json:"task"`
@@ -588,16 +590,51 @@ type TrendPoint struct {
 	Risk     float64 `json:"risk,omitempty"`
 }
 
+// AIUsage is the token and cost total for a scan or the whole workspace.
+type AIUsage struct {
+	PromptTokens     int      `json:"prompt_tokens"`
+	CompletionTokens int      `json:"completion_tokens"`
+	TotalTokens      int      `json:"total_tokens"`
+	Calls            int      `json:"calls"`
+	CostUSD          float64  `json:"cost_usd"`
+	Models           []string `json:"models,omitempty"`
+}
+
+// AIModelEval is one stored AI model benchmark result. Passed controls
+// whether the model may automatically validate, reject and merge findings.
+type AIModelEval struct {
+	ID                 string    `json:"id"`
+	Provider           string    `json:"provider"`
+	Model              string    `json:"model"`
+	EvaluatedAt        time.Time `json:"evaluated_at"`
+	EvaluatedBy        string    `json:"evaluated_by,omitempty"`
+	Precision          float64   `json:"precision"`
+	Recall             float64   `json:"recall"`
+	FalseRejectRate    float64   `json:"false_reject_rate"`
+	SafeFalsePositives int       `json:"safe_false_positives"`
+	ExpectedTotal      int       `json:"expected_total"`
+	TruePositives      int       `json:"true_positives"`
+	FixQuality         float64   `json:"fix_quality"`
+	DuplicatesMerged   int       `json:"duplicates_merged"`
+	Calls              int       `json:"calls"`
+	PromptTokens       int       `json:"prompt_tokens"`
+	CompletionTokens   int       `json:"completion_tokens"`
+	Passed             bool      `json:"passed"`
+	Notes              string    `json:"notes,omitempty"`
+}
+
 type AIMode struct {
-	Enabled             bool     `json:"enabled"`
-	ExternalEnabled     bool     `json:"external_enabled"`
-	DataSharingApproved bool     `json:"data_sharing_approved"`
-	DefaultProvider     string   `json:"default_provider,omitempty"`
-	DefaultModel        string   `json:"default_model,omitempty"`
-	Providers           []string `json:"providers,omitempty"`
-	Available           bool     `json:"available"`
-	Ready               bool     `json:"ready"`
-	Notice              string   `json:"notice,omitempty"`
+	Enabled             bool         `json:"enabled"`
+	ExternalEnabled     bool         `json:"external_enabled"`
+	DataSharingApproved bool         `json:"data_sharing_approved"`
+	DefaultProvider     string       `json:"default_provider,omitempty"`
+	DefaultModel        string       `json:"default_model,omitempty"`
+	Providers           []string     `json:"providers,omitempty"`
+	Available           bool         `json:"available"`
+	Ready               bool         `json:"ready"`
+	Notice              string       `json:"notice,omitempty"`
+	ModelQualified      bool         `json:"model_qualified"`
+	ModelEval           *AIModelEval `json:"model_eval,omitempty"`
 }
 
 type ToolStatus struct {

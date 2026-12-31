@@ -211,8 +211,8 @@ func (s *Store) InsertAIAudit(e *model.AIAuditEntry) error {
 	if e.External {
 		ext = 1
 	}
-	_, err := s.db.Exec(`INSERT INTO ai_audits(id,timestamp,provider,model,task,prompt_tokens,completion_tokens,cost_usd,redactions,duration_ms,error,external) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-		e.ID, ts(e.Timestamp), e.Provider, e.Model, e.Task, e.PromptTokens, e.CompletionTokens, e.CostUSD, e.Redactions, e.DurationMS, e.Error, ext)
+	_, err := s.db.Exec(`INSERT INTO ai_audits(id,timestamp,scan_id,provider,model,task,prompt_tokens,completion_tokens,cost_usd,redactions,duration_ms,error,external) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		e.ID, ts(e.Timestamp), e.ScanID, e.Provider, e.Model, e.Task, e.PromptTokens, e.CompletionTokens, e.CostUSD, e.Redactions, e.DurationMS, e.Error, ext)
 	return err
 }
 
@@ -220,7 +220,7 @@ func (s *Store) ListAIAudits(limit int) ([]model.AIAuditEntry, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
-	rows, err := s.db.Query(`SELECT id,timestamp,COALESCE(provider,''),COALESCE(model,''),COALESCE(task,''),COALESCE(prompt_tokens,0),COALESCE(completion_tokens,0),COALESCE(cost_usd,0),COALESCE(redactions,0),COALESCE(duration_ms,0),COALESCE(error,''),external FROM ai_audits ORDER BY timestamp DESC LIMIT ?`, limit)
+	rows, err := s.db.Query(`SELECT id,timestamp,COALESCE(scan_id,''),COALESCE(provider,''),COALESCE(model,''),COALESCE(task,''),COALESCE(prompt_tokens,0),COALESCE(completion_tokens,0),COALESCE(cost_usd,0),COALESCE(redactions,0),COALESCE(duration_ms,0),COALESCE(error,''),external FROM ai_audits ORDER BY timestamp DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +230,7 @@ func (s *Store) ListAIAudits(limit int) ([]model.AIAuditEntry, error) {
 		var e model.AIAuditEntry
 		var t string
 		var ext int
-		if err := rows.Scan(&e.ID, &t, &e.Provider, &e.Model, &e.Task, &e.PromptTokens, &e.CompletionTokens, &e.CostUSD, &e.Redactions, &e.DurationMS, &e.Error, &ext); err != nil {
+		if err := rows.Scan(&e.ID, &t, &e.ScanID, &e.Provider, &e.Model, &e.Task, &e.PromptTokens, &e.CompletionTokens, &e.CostUSD, &e.Redactions, &e.DurationMS, &e.Error, &ext); err != nil {
 			return nil, err
 		}
 		e.Timestamp = parseTS(t)

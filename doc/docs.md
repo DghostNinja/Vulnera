@@ -186,6 +186,13 @@ When **AI code review and validation** is ticked (or `--ai` on the CLI):
 5. **AI duplicate merging**: deterministic duplicate suppression runs before AI and always. After validation, AI groups remaining findings that share a root cause, only within the same file or category, and merges their evidence and sources onto one finding.
 6. **Provenance**: the finding detail page shows the AI verdict, confidence, reason, cited evidence, second opinion and merged sources.
 
+7. **Model quality gate**: before a model can automatically validate, reject false positives or merge duplicates, it must pass the fixed benchmark in `benchmarks/ai-review` (5 planted issues in vulnerable/app.py, safe decoys in safe/app.py, seeded true and false findings). Run it from **Settings > AI analysis > Model benchmark** or `vulnera ai benchmark --provider <name> --model <small-model>`. Use a small or local model for benchmarking so you do not burn your main paid model quota. A model passes when recall is at least 50%, precision at least 70%, false rejections of true positives at most 20%, safe-file false positives are zero and fix quality is at least 60%. Qualified models get the full pipeline above. Unbenchmarked or failed models run in suggestion-only mode: they may still propose grounded findings labelled AI suggestion, but they cannot reject existing findings or merge duplicates. The gate is stored per provider and model.
+8. **Token usage display**: every scan page shows an AI token usage card with total tokens, prompt and completion tokens, number of calls, cost and models used for that scan. **AI analysis** shows the all-time total across all scans, chat, benchmarks and AI assistance, plus the per-call audit log. Token counts come from the provider response and all AI calls during a scan are tagged with its scan ID.
+
+![AI model benchmark and total token usage](img/21-ai-usage-analysis.png)
+
+![AI token usage for one scan](img/22-ai-usage-scan.png)
+
 ![AI review details on a finding](img/20-ai-review-finding.png) Rejected findings stay visible under Rejected with the reason. Scan warnings report how many files and chunks were reviewed, candidates proposed and accepted, findings validated, false positives rejected, duplicates merged and calls used. Limits protect cost and time: 16 chunks of up to 9 KB from priority files, 6 AI findings per chunk and 32 model calls per scan.
 
 Every AI request is redacted first and scanned again after redaction; if a secret pattern survives, the call is aborted. Every call is listed under **AI analysis** with provider, model, task, tokens and any error.

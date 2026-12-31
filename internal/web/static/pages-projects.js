@@ -1,7 +1,7 @@
 import {
   aiWarningBanner, aiSetupWarning,
   api, h, pageHeader, breadcrumb, card, dataList, emptyState, errorState, loadingState,
-  toast, selectEl, fmtInt, fmtRisk, fmtTimestamp, fmtDateTime, fmtDurationMs, fmtNumber1,
+  toast, selectEl, fmtTokens, fmtInt, fmtRisk, fmtTimestamp, fmtDateTime, fmtDurationMs, fmtNumber1,
   statusChip, severityChip, labelEngine, labelStatus, truncate, confirmModal,
   deltaChip, labelDelta,
 } from './common.js';
@@ -631,6 +631,9 @@ export async function renderNewScan(root, ctx) {
   aiWarningBanner(),
   h('label', { class: 'checkbox-row full', for: 'scan-ai' }, aiCheck, 'AI code review and validation'),
   h('div', { class: 'hint full' }, 'AI reviews code itself, validates every finding from all engines (including its own), runs a second opinion on high/critical findings and removes duplicates. It can reject false positives but never confirms a finding.'),
+  h('div', { class: 'hint full', hidden: !(aiMode && aiMode.ready) }, aiMode && aiMode.model_qualified
+    ? `Model ${aiMode.default_model || ''} is benchmark-qualified: automatic validation, rejection and duplicate merging are enabled.`
+    : `Model ${(aiMode && aiMode.default_model) || 'default'} is not benchmark-qualified yet. AI findings will be unverified suggestions and automatic rejection or duplicate merging stays off. Run the benchmark in Settings > AI analysis to qualify it.`),
   h('label', { class: 'checkbox-row full', for: 'scan-tools' }, toolsCheck, 'Use installed external tools'),
   appRunHost,
   formError,
@@ -923,11 +926,29 @@ export async function renderScanDetail(root, ctx, id) {
         findingsNode = h('div', { class: 'table-wrap' }, h('table', { class: 'data-table' }, thead, tbody));
       }
 
-      detailHost.replaceChildren(
-        metrics,
+      const scanCards = [metrics];
+      if (sc.ai_usage && sc.ai_usage.calls > 0) {
+        const u = sc.ai_usage;
+        const usageCell = (label, value, sub) => h('div', { class: 'ai-usage-cell' },
+          h('span', { class: 'ai-usage-label' }, label),
+          h('strong', { class: 'ai-usage-value', title: fmtInt(value) }, fmtTokens(value)),
+          sub ? h('span', { class: 'ai-usage-sub' }, sub) : null);
+        const usageGrid = h('div', { class: 'ai-usage-grid' },
+          usageCell('Total tokens', u.total_tokens || 0, `${fmtInt(u.calls || 0)} AI calls`),
+          usageCell('Prompt tokens', u.prompt_tokens || 0, 'input'),
+          usageCell('Completion tokens', u.completion_tokens || 0, 'output'),
+          h('div', { class: 'ai-usage-cell' },
+            h('span', { class: 'ai-usage-label' }, 'Cost'),
+            h('strong', { class: 'ai-usage-value' }, `$${Number(u.cost_usd || 0).toFixed(4)}`),
+            h('span', { class: 'ai-usage-sub' }, (u.models || []).join(', ') || 'n/a')),
+        );
+        scanCards.push(card('AI token usage', usageGrid, { subtitle: `${fmtInt(u.calls || 0)} calls for this scan` }));
+      }
+      scanCards.push(
         card('Scan', detail),
         card('Findings', findingsNode, { subtitle: `${fmtInt(findings.length)} findings` }),
       );
+      detailHost.replaceChildren(...scanCards);
       if (active) timer = setTimeout(load, 1500);
     } catch (err) {
       if (!ctx.alive() || seq !== requestSeq) return;

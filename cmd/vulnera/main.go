@@ -87,7 +87,7 @@ func printUsage(w io.Writer) {
   vulnera report --format sarif|json|csv|md|html|xml|pdf --kind exec|tech --scan <id|latest> --out file
   vulnera serve [--addr 127.0.0.1:8080]
   vulnera healthcheck [--addr 127.0.0.1:8080]
-  vulnera ai status|test|chat
+  vulnera ai status|test|chat|benchmark
   vulnera keys list|add|remove|test
   vulnera patch --finding <id> --approve
   vulnera rescan --finding <id>

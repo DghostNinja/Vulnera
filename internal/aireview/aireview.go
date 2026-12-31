@@ -60,6 +60,7 @@ type Stats struct {
 	Calls                  int
 	PromptTokens           int
 	CompletionTokens       int
+	AutoValidation         bool
 }
 
 const baseSystem = `You are a senior application security engineer performing secure code review.
@@ -72,10 +73,14 @@ Rules you must always obey:
 - You can never mark a finding confirmed.`
 
 type caller struct {
-	model  Completer
-	userID string
-	calls  int
-	stats  *Stats
+	model          Completer
+	userID         string
+	provider       string
+	modelName      string
+	scanID         string
+	autoValidation bool
+	calls          int
+	stats          *Stats
 }
 
 func (c *caller) complete(ctx context.Context, system, prompt string) (string, error) {
@@ -84,7 +89,8 @@ func (c *caller) complete(ctx context.Context, system, prompt string) (string, e
 	}
 	c.calls++
 	resp, err := c.model.Complete(ctx, ai.Request{
-		Task: "reasoning", UserID: c.userID, System: system, Prompt: prompt, MaxTokens: 2800,
+		Task: "reasoning", UserID: c.userID, ScanID: c.scanID, Provider: c.provider, Model: c.modelName,
+		System: system, Prompt: prompt, MaxTokens: 2800,
 	})
 	if err != nil {
 		return "", err
@@ -99,21 +105,44 @@ func (c *caller) complete(ctx context.Context, system, prompt string) (string, e
 	return resp.Content, nil
 }
 
-// Run performs: AI code review of selected chunks, evidence grounding, AI
-// validation of every finding (existing plus AI-discovered), second opinion
-// for high/critical findings, and AI-assisted duplicate merging. It never
-// removes deterministic findings without a grounded, high-confidence rejection
-// and never confirms or invents findings.
+// RunOptions controls one AI review pass.
+type RunOptions struct {
+	Root                string
+	Existing            []model.Finding
+	AI                  Completer
+	UserID              string
+	Excludes            []string
+	MaxFileBytes        int64
+	AllowAutoValidation bool
+	Provider            string
+	Model               string
+	ScanID              string
+}
+
+// Run keeps the original signature and enables full auto-validation.
 func Run(ctx context.Context, root string, existing []model.Finding, aiCompleter Completer, userID string, excludes []string, maxFileBytes int64) State {
-	state := State{Findings: existing}
-	if aiCompleter == nil || !aiCompleter.HasUsableProvider() {
+	return RunWithOptions(ctx, RunOptions{
+		Root: root, Existing: existing, AI: aiCompleter, UserID: userID,
+		Excludes: excludes, MaxFileBytes: maxFileBytes, AllowAutoValidation: true,
+	})
+}
+
+// RunWithOptions performs an AI code review pass. With AllowAutoValidation it
+// also validates every finding, runs a second opinion on high/critical issues
+// and merges AI duplicates. Without it the model is treated as unbenchmarked:
+// its own findings are only suggestions and it cannot reject or merge anything.
+func RunWithOptions(ctx context.Context, opts RunOptions) State {
+	state := State{Findings: opts.Existing}
+	if opts.AI == nil || !opts.AI.HasUsableProvider() {
 		return state
 	}
-	cl := &caller{model: aiCompleter, userID: userID, stats: &state.Stats}
+	cl := &caller{model: opts.AI, userID: opts.UserID, provider: opts.Provider, modelName: opts.Model,
+		scanID: opts.ScanID, autoValidation: opts.AllowAutoValidation, stats: &state.Stats}
+	cl.stats.AutoValidation = opts.AllowAutoValidation
 	defer func() { state.Stats = *cl.stats }()
 
 	// 1. AI code review on selected source chunks.
-	chunks, filesSeen, filesTotal, skippedBytes := selectChunks(root, excludes, maxFileBytes)
+	chunks, filesSeen, filesTotal, skippedBytes := selectChunks(opts.Root, opts.Excludes, opts.MaxFileBytes)
 	if len(chunks) == 0 {
 		state.Warnings = append(state.Warnings, "ai review: no reviewable source files found for AI code review")
 	} else {
@@ -123,7 +152,7 @@ func Run(ctx context.Context, root string, existing []model.Finding, aiCompleter
 				state.Warnings = append(state.Warnings, "ai review: cancelled before all chunks were reviewed")
 				break
 			}
-			found, err := reviewChunk(ctx, cl, root, ch)
+			found, err := reviewChunk(ctx, cl, opts.Root, ch)
 			if err != nil {
 				state.Warnings = append(state.Warnings, "ai review: chunk "+ch.path+fmt.Sprintf(" L%d-L%d: %v", ch.start, ch.end, err))
 				continue
@@ -134,6 +163,17 @@ func Run(ctx context.Context, root string, existing []model.Finding, aiCompleter
 					continue
 				}
 				seenCandidates[f.Fingerprint] = true
+				if !cl.autoValidation {
+					if f.Metadata == nil {
+						f.Metadata = map[string]interface{}{}
+					}
+					f.Metadata["ai_suggestion_only"] = true
+					f.Metadata["ai_mode"] = "suggestion_only"
+					if f.Verification.Notes != "" {
+						f.Verification.Notes += " "
+					}
+					f.Verification.Notes += "AI suggestion only: this model is not benchmark-qualified, so the finding is unverified and cannot auto-reject or merge anything."
+				}
 				state.Findings = append(state.Findings, f)
 				cl.stats.CandidatesAccepted++
 			}
@@ -147,29 +187,36 @@ func Run(ctx context.Context, root string, existing []model.Finding, aiCompleter
 		}
 	}
 
-	// 2. Validate every finding (existing engines, tools, AI review).
-	state.Findings, state.Warnings = validateFindings(ctx, cl, root, state.Findings, state.Warnings)
-
-	// 3. Second opinion on high and critical survivors (and high/critical
-	// findings that the first pass wanted to reject).
-	state.Findings, state.Warnings = secondOpinion(ctx, cl, root, state.Findings, state.Warnings)
-
-	// 4. AI-assisted duplicate merging, only within the same file or category.
-	state.Findings, state.Warnings = mergeDuplicates(ctx, cl, state.Findings, state.Warnings)
-
-	cl.stats.Validated = 0
-	for _, f := range state.Findings {
-		if metaBool(f.Metadata, "ai_reviewed") {
-			cl.stats.Validated++
+	if opts.AllowAutoValidation {
+		// 2. Validate every finding (existing engines, tools, AI review).
+		state.Findings, state.Warnings = validateFindings(ctx, cl, opts.Root, state.Findings, state.Warnings)
+		// 3. Second opinion on high and critical survivors.
+		state.Findings, state.Warnings = secondOpinion(ctx, cl, opts.Root, state.Findings, state.Warnings)
+		// 4. AI-assisted duplicate merging, only within same file or category.
+		state.Findings, state.Warnings = mergeDuplicates(ctx, cl, state.Findings, state.Warnings)
+		cl.stats.Validated = 0
+		for _, f := range state.Findings {
+			if metaBool(f.Metadata, "ai_reviewed") {
+				cl.stats.Validated++
+			}
+		}
+		state.Warnings = append([]string{fmt.Sprintf(
+			"ai review: model %s reviewed %d files (%d chunks), proposed %d candidates (%d accepted), validated %d findings, rejected %d false positives, second-opinion rejected %d, downgraded %d, merged %d duplicates, %d calls",
+			emptyOr(cl.stats.Model, "default"), cl.stats.FilesReviewed, cl.stats.ChunksReviewed,
+			cl.stats.CandidatesProposed, cl.stats.CandidatesAccepted, cl.stats.Validated,
+			cl.stats.FalsePositivesRejected, cl.stats.SecondOpinionRejected, cl.stats.SeverityDowngraded,
+			cl.stats.MergedDuplicates, cl.stats.Calls,
+		)}, state.Warnings...)
+	} else {
+		state.Warnings = append([]string{fmt.Sprintf(
+			"ai review: model %s is not benchmark-qualified; suggestion-only mode reviewed %d files (%d chunks), proposed %d candidates (%d accepted as unverified AI findings), %d calls. Auto-validation, rejection and duplicate merging are disabled until the model passes the benchmark in Settings > AI analysis.",
+			emptyOr(cl.stats.Model, "default"), cl.stats.FilesReviewed, cl.stats.ChunksReviewed,
+			cl.stats.CandidatesProposed, cl.stats.CandidatesAccepted, cl.calls,
+		)}, state.Warnings...)
+		if !cl.autoValidation {
+			state.Warnings = append(state.Warnings, "ai review: run the AI model benchmark to enable automatic validation, false-positive rejection and duplicate merging for this model")
 		}
 	}
-	state.Warnings = append([]string{fmt.Sprintf(
-		"ai review: model %s reviewed %d files (%d chunks), proposed %d candidates (%d accepted), validated %d findings, rejected %d false positives, second-opinion rejected %d, downgraded %d, merged %d duplicates, %d calls",
-		emptyOr(cl.stats.Model, "default"), cl.stats.FilesReviewed, cl.stats.ChunksReviewed,
-		cl.stats.CandidatesProposed, cl.stats.CandidatesAccepted, cl.stats.Validated,
-		cl.stats.FalsePositivesRejected, cl.stats.SecondOpinionRejected, cl.stats.SeverityDowngraded,
-		cl.stats.MergedDuplicates, cl.stats.Calls,
-	)}, state.Warnings...)
 	return state
 }
 
@@ -949,15 +996,34 @@ func mergeDuplicates(ctx context.Context, cl *caller, findings []model.Finding, 
 		warnings = append(warnings, fmt.Sprintf("ai review: AI dedup skipped: %v", err))
 		return findings, warnings
 	}
-	var parsed struct {
-		Groups []struct {
-			IDs    []string `json:"ids"`
-			Reason string   `json:"reason"`
-		} `json:"groups"`
+	type dedupGroup struct {
+		IDs    []string `json:"ids"`
+		Reason string   `json:"reason"`
 	}
-	if err := parseJSON(content, &parsed); err != nil {
+	var raw struct {
+		Groups json.RawMessage `json:"groups"`
+	}
+	if err := parseJSON(content, &raw); err != nil {
 		warnings = append(warnings, fmt.Sprintf("ai review: AI dedup returned invalid JSON: %v", err))
 		return findings, warnings
+	}
+	var parsed struct{ Groups []dedupGroup }
+	if len(raw.Groups) > 0 && string(raw.Groups) != "null" {
+		if err := json.Unmarshal(raw.Groups, &parsed.Groups); err != nil {
+			// Tolerate simpler model formats: [["f1","f2"]] or ["f1","f2"].
+			var nested [][]string
+			var flat []string
+			if json.Unmarshal(raw.Groups, &nested) == nil {
+				for _, ids := range nested {
+					parsed.Groups = append(parsed.Groups, dedupGroup{IDs: ids, Reason: "same root cause"})
+				}
+			} else if json.Unmarshal(raw.Groups, &flat) == nil {
+				parsed.Groups = append(parsed.Groups, dedupGroup{IDs: flat, Reason: "same root cause"})
+			} else {
+				warnings = append(warnings, fmt.Sprintf("ai review: AI dedup returned invalid JSON: %v", err))
+				return findings, warnings
+			}
+		}
 	}
 	removed := map[int]bool{}
 	for _, g := range parsed.Groups {

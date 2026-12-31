@@ -48,10 +48,11 @@ ENV TRIVY_CACHE_DIR=/opt/trivy-cache NO_COLOR=1
 RUN mkdir -p /opt/trivy-cache && chmod -R a+rwX /opt/trivy-cache
 
 COPY --from=build /out/vulnera /usr/local/bin/vulnera
+COPY benchmarks/ai-review /opt/vulnera/benchmarks/ai-review
 RUN useradd --system --uid 10001 --create-home --home-dir /data --shell /usr/sbin/nologin vulnera \
  && mkdir -p /data && chown -R vulnera:vulnera /data
 WORKDIR /data
-ENV VULNERA_DATA_DIR=/data VULNERA_ADDR=0.0.0.0:8080 VULNERA_USE_TOOLS=true
+ENV VULNERA_AI_BENCH_DIR=/opt/vulnera/benchmarks/ai-review VULNERA_DATA_DIR=/data VULNERA_ADDR=0.0.0.0:8080 VULNERA_USE_TOOLS=true
 USER vulnera
 EXPOSE 8080
 VOLUME ["/data"]

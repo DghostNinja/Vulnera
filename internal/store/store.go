@@ -135,6 +135,7 @@ CREATE INDEX IF NOT EXISTS idx_audits_ts ON audits(timestamp);
 CREATE TABLE IF NOT EXISTS ai_audits (
   id TEXT PRIMARY KEY,
   timestamp TEXT NOT NULL,
+  scan_id TEXT,
   provider TEXT,
   model TEXT,
   task TEXT,

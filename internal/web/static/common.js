@@ -285,6 +285,14 @@ export function fmtBytes(value) {
   return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
+export function fmtTokens(value) {
+  const n = Number(value) || 0;
+  if (Math.abs(n) >= 1e9) return `${(n / 1e9).toFixed(2).replace(/\.00$/, '')}B`;
+  if (Math.abs(n) >= 1e6) return `${(n / 1e6).toFixed(2).replace(/\.00$/, '')}M`;
+  if (Math.abs(n) >= 1e4) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}k`;
+  return fmtInt(n);
+}
+
 export function fmtDurationMs(ms) {
   const n = Number(ms);
   if (!Number.isFinite(n) || n < 0) return 'n/a';

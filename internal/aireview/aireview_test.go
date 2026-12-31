@@ -270,3 +270,34 @@ func titles(fs []model.Finding) []string {
 	}
 	return out
 }
+
+func TestSuggestionOnlyModeWhenModelNotBenchmarked(t *testing.T) {
+	code := "import sqlite3\n\ndef get_user(db, name):\n    q = \"SELECT * FROM users WHERE name = '\" + name + \"'\"\n    return db.execute(q)\n"
+	root := writeRepo(t, map[string]string{"app.py": code})
+	existing := []model.Finding{{ID: "finding_a", Fingerprint: "fpA", Engine: model.EngineSAST, RuleID: "SAST-SQLI", Category: "sql_injection",
+		Title: "SQL injection in legacy helper", Severity: model.SeverityHigh, Status: model.StatusPotential,
+		Location: model.Location{File: "app.py", Line: 4}, Description: "Input is added to SQL text", Confidence: 60}}
+	fm := &fakeModel{fn: func(req ai.Request) (string, error) {
+		if !strings.Contains(req.System, "TASK=AIREV_REVIEW") {
+			t.Fatalf("suggestion-only mode must not call validation or dedup, got system: %.60s", req.System)
+		}
+		return `{"findings":[{"path":"app.py","start_line":4,"end_line":4,"title":"SQL injection in get_user","category":"sql_injection","cwe":"CWE-89","severity":"high","confidence":90,"evidence":"q = \"SELECT * FROM users WHERE name = '\" + name + \"'\"","description":"User input reaches SQL","remediation":"Use a bound parameter instead of building SQL text"}]}`, nil
+	}}
+	st := RunWithOptions(context.Background(), RunOptions{Root: root, Existing: existing, AI: fm, AllowAutoValidation: false})
+	if fm.calls != 1 {
+		t.Fatalf("expected only one review call, got %d", fm.calls)
+	}
+	if got := st.Findings[0]; got.Status != model.StatusPotential || got.Metadata["ai_verdict"] != nil {
+		t.Fatalf("unbenchmarked AI must not validate or reject existing findings: %+v", got)
+	}
+	if len(st.Findings) != 2 {
+		t.Fatalf("expected existing finding plus one suggestion, got %d", len(st.Findings))
+	}
+	aiF := st.Findings[1]
+	if !metaBool(aiF.Metadata, "ai_suggestion_only") || aiF.Engine != model.EngineAI {
+		t.Fatalf("AI finding must be labelled suggestion-only: %+v", aiF.Metadata)
+	}
+	if !strings.Contains(strings.Join(st.Warnings, " "), "not benchmark-qualified") {
+		t.Fatalf("expected unbenchmarked warning, got %v", st.Warnings)
+	}
+}

@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"vulnera/internal/ai"
+	"vulnera/internal/aibench"
 	"vulnera/internal/chat"
 	"vulnera/internal/config"
 	"vulnera/internal/keys"
@@ -33,6 +35,12 @@ func (s *Server) aiModePayload() model.AIMode {
 	}
 	if p, ok := cfg.AI.Providers[cfg.AI.DefaultProvider]; ok {
 		mode.DefaultModel = p.Model
+	}
+	if s.store != nil && mode.DefaultProvider != "" && mode.DefaultModel != "" {
+		if ev, err := s.store.LatestAIModelEval(mode.DefaultProvider, mode.DefaultModel); err == nil && ev != nil {
+			mode.ModelEval = ev
+			mode.ModelQualified = ev.Passed
+		}
 	}
 	// "Available" means configured on paper. "Ready" means at least one
 	// usable provider is actually reachable: an approved external provider
@@ -780,4 +788,68 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, u.Username, "settings.update", "settings", "")
 	writeJSON(w, http.StatusOK, next.Redacted())
+}
+
+// ---------- model benchmark / quality gate ----------
+
+func (s *Server) handleListAIBenchmarks(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireUser(w, r); !ok {
+		return
+	}
+	limit := 30
+	if l, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && l > 0 {
+		limit = l
+	}
+	evals, err := s.store.ListAIModelEvals(limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"evaluations": evals})
+}
+
+func (s *Server) handleRunAIBenchmark(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireRoles(w, r, "admin")
+	if !ok {
+		return
+	}
+	var req struct {
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+	}
+	_ = decodeOptionalJSON(r, &req)
+	cfg := s.config()
+	provider := strings.TrimSpace(req.Provider)
+	if provider == "" {
+		provider = cfg.AI.DefaultProvider
+	}
+	if provider == "" {
+		writeError(w, http.StatusBadRequest, "no AI provider configured")
+		return
+	}
+	modelName := strings.TrimSpace(req.Model)
+	if modelName == "" {
+		if pcfg, ok := cfg.AI.Providers[provider]; ok {
+			modelName = pcfg.Model
+		}
+	}
+	if modelName == "" {
+		writeError(w, http.StatusBadRequest, "model is required")
+		return
+	}
+	ev, warnings, err := aibench.Run(r.Context(), aibench.DefaultDir(), s.router, provider, modelName, u.ID)
+	if err != nil {
+		s.audit(r, u.Username, "ai.benchmark", provider+"/"+modelName, "failed")
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if ev.ID == "" {
+		ev.ID = model.NewID("aie")
+	}
+	if err := s.store.SaveAIModelEval(ev); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.audit(r, u.Username, "ai.benchmark", provider+"/"+modelName, "ok")
+	writeJSON(w, http.StatusOK, map[string]any{"evaluation": ev, "warnings": warnings})
 }
