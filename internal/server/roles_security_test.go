@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
+
+	"vulnera/internal/model"
 )
 
 // TestRolesCannotEscalateOrReachOtherProjects locks down the role boundaries:
@@ -177,5 +180,93 @@ func TestRolesCannotEscalateOrReachOtherProjects(t *testing.T) {
 	status, _ = doReq(t, admin, http.MethodPost, base+"/api/projects", map[string]any{"name": fmt.Sprintf("csrf-%d", 1)}, false, "")
 	if status != http.StatusForbidden {
 		t.Fatalf("missing CSRF header = %d, want 403", status)
+	}
+}
+
+func TestRescanClonesConfigAndEnforcesAccess(t *testing.T) {
+	env := newTestEnv(t, nil)
+	base := env.ts.URL
+	admin := newClient(t)
+	login(t, admin, base, "admin", env.password)
+
+	status, body := doReq(t, admin, http.MethodPost, base+"/api/projects", map[string]string{"name": "rescan-proj", "path": t.TempDir()}, true, "")
+	if status != 201 {
+		t.Fatalf("create project: %d %s", status, body)
+	}
+	projID := decodeMap(t, body)["id"].(string)
+	path := decodeMap(t, body)["path"].(string)
+
+	// Create a finished scan record directly so the test focuses on rescan.
+	now := model.Now()
+	src := &model.Scan{
+		ID: "scan_src_test", ProjectID: projID, Types: []string{"secrets", "sast"},
+		Status: "cancelled", Stage: "done", Progress: 1, Trigger: "api", Origin: "Daniel",
+		Path: path, CreatedAt: now, Error: "scan cancelled",
+		Config: model.ScanConfig{
+			Types: []string{"secrets", "sast"}, Path: path, AI: true, UseTools: true,
+			IncludeTests: true, MaxFileBytes: 1048576, Concurrency: 2, MaxRequests: 50,
+			TimeoutSec: 30, Intensity: "standard", Excludes: []string{"vendor"},
+		},
+	}
+	if err := env.srv.store.CreateScan(src); err != nil {
+		t.Fatalf("create source scan: %v", err)
+	}
+
+	// Users: viewer member, analyst non-member, analyst member.
+	mk := func(username, role string) map[string]any {
+		st, b := doReq(t, admin, http.MethodPost, base+"/api/users", map[string]string{
+			"username": username, "password": "pass-word-1234", "role": role,
+		}, true, "")
+		if st != 201 {
+			t.Fatalf("create %s: %d %s", username, st, b)
+		}
+		return decodeMap(t, b)
+	}
+	viewer := mk("rescanview", "viewer")
+	member := mk("rescanmember", "analyst")
+	for _, id := range []string{viewer["id"].(string), member["id"].(string)} {
+		st, b := doReq(t, admin, http.MethodPost, fmt.Sprintf("%s/api/projects/%s/members", base, projID), map[string]string{"user_id": id}, true, "")
+		if st != 200 {
+			t.Fatalf("add member: %d %s", st, b)
+		}
+	}
+	viewerC := newClient(t)
+	login(t, viewerC, base, "rescanview", "pass-word-1234")
+	mk("rescanother", "analyst")
+	otherC := newClient(t)
+	login(t, otherC, base, "rescanother", "pass-word-1234")
+	memberC := newClient(t)
+	login(t, memberC, base, "rescanmember", "pass-word-1234")
+
+	for name, c := range map[string]*http.Client{"viewer": viewerC, "non-member analyst": otherC} {
+		st, _ := doReq(t, c, http.MethodPost, base+"/api/scans/"+src.ID+"/rescan", nil, true, "")
+		if st != http.StatusForbidden {
+			t.Errorf("%s rescan = %d, want 403", name, st)
+		}
+	}
+	st, b := doReq(t, memberC, http.MethodPost, base+"/api/scans/"+src.ID+"/rescan", nil, true, "")
+	if st != http.StatusCreated {
+		t.Fatalf("member rescan = %d %s", st, b)
+	}
+	var fresh model.Scan
+	if err := json.Unmarshal(b, &fresh); err != nil {
+		t.Fatalf("decode rescan: %v", err)
+	}
+	if fresh.ID == "" || fresh.ID == src.ID || fresh.Trigger != "rescan" || fresh.Origin != "rescanmember" {
+		t.Fatalf("unexpected rescan identity: %+v", fresh)
+	}
+	if !fresh.Config.AI || !fresh.Config.UseTools || !fresh.Config.IncludeTests || fresh.Config.Intensity != "standard" {
+		t.Fatalf("rescan did not copy config: %+v", fresh.Config)
+	}
+	if fresh.Path != src.Path || strings.Join(fresh.Types, ",") != "sast,secrets" {
+		t.Fatalf("rescan path/types mismatch: path=%s types=%v", fresh.Path, fresh.Types)
+	}
+	// Let the queued job finish before the test server shuts down.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if sc, err := env.srv.store.GetScan(fresh.ID); err == nil && sc.Status != "queued" && sc.Status != "running" {
+			return
+		}
+		time.Sleep(30 * time.Millisecond)
 	}
 }

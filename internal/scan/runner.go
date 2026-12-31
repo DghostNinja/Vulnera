@@ -337,10 +337,16 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 					if autoEval.ID == "" {
 						autoEval.ID = model.NewID("aie")
 					}
-					if serr := opts.Store.SaveAIModelEval(autoEval); serr != nil {
-						warnings = append(warnings, fmt.Sprintf("ai quality gate: could not save automatic benchmark result: %v", serr))
+					// Never cache an interrupted benchmark (for example a
+					// server restart); it has no real model verdict.
+					if ctx.Err() == nil && autoEval.Calls > 0 {
+						if serr := opts.Store.SaveAIModelEval(autoEval); serr != nil {
+							warnings = append(warnings, fmt.Sprintf("ai quality gate: could not save automatic benchmark result: %v", serr))
+						}
+						allowAuto = autoEval.Passed
+					} else {
+						warnings = append(warnings, "ai quality gate: automatic benchmark was interrupted before it finished and was not saved")
 					}
-					allowAuto = autoEval.Passed
 					verdict := "FAILED"
 					if autoEval.Passed {
 						verdict = "PASSED"
@@ -408,8 +414,17 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	summary := buildSummary(finalFindings, filesScanned, linesScanned, runNames, skipped, toolIntegrations, warnings, durationMS)
 	scan.Summary = &summary
 	if ctx.Err() != nil {
-		scan.Status = "cancelled"
-		scan.Error = "scan cancelled"
+		// A user cancel marks the scan stage "cancelling" first. Without that
+		// marker the context was cancelled by a server shutdown, which is an
+		// interruption, not a user cancellation.
+		scan.Status = "interrupted"
+		scan.Error = "scan interrupted: server stopped before the scan finished"
+		if opts.Store != nil {
+			if cur, gerr := opts.Store.GetScan(scanID); gerr == nil && cur != nil && cur.Stage == "cancelling" {
+				scan.Status = "cancelled"
+				scan.Error = "scan cancelled"
+			}
+		}
 	} else {
 		scan.Status = "completed"
 	}

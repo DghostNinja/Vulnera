@@ -311,6 +311,7 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("GET /api/scans/{id}", s.handleGetScan)
 	m.HandleFunc("DELETE /api/scans/{id}", s.handleDeleteScan)
 	m.HandleFunc("POST /api/scans/{id}/cancel", s.handleCancelScan)
+	m.HandleFunc("POST /api/scans/{id}/rescan", s.handleRescan)
 	m.HandleFunc("GET /api/scans/{id}/findings", s.handleScanFindings)
 
 	m.HandleFunc("GET /api/findings", s.handleListFindings)

@@ -118,7 +118,7 @@ Open **New scan**, pick the project, choose scan types, and run it.
 
 ![AI setup warning on New scan](img/19-ai-setup-warning.png)
 
-Scan progress is live on the scan page, and you can cancel at any time (it asks for confirmation first). Scans also run from the CLI:
+Scan progress is live on the scan page with a pipeline status showing the current step and next step, and you can cancel at any time (it asks for confirmation first). Finished, cancelled, failed or interrupted scans have a **Rescan** button on the scan page and in Scan history that queues a new scan with the same project, target and settings; viewer accounts do not see it. Scans also run from the CLI:
 
     ./vulnera scan ./my-project
     ./vulnera scan ./my-project --type sast,secrets

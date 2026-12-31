@@ -632,6 +632,100 @@ func (s *Server) handleCreateScan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, sc)
 }
 
+// handleRescan creates a new scan with the same project, target, path and
+// configuration as an existing scan. It never mutates the original scan.
+func (s *Server) handleRescan(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireRoles(w, r, "admin", "analyst")
+	if !ok {
+		return
+	}
+	src, err := s.store.GetScan(r.PathValue("id"))
+	if err != nil {
+		if store.IsNotFound(err) {
+			writeError(w, http.StatusNotFound, "scan not found")
+		} else {
+			writeError(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	if !s.canAccessProject(u, src.ProjectID) {
+		writeError(w, http.StatusForbidden, "project access denied")
+		return
+	}
+	if src.Status == "queued" || src.Status == "running" {
+		writeError(w, http.StatusConflict, "scan is still running; wait for it to finish or cancel it before rescanning")
+		return
+	}
+	project, err := s.store.GetProject(src.ProjectID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "project not found")
+		return
+	}
+	cfg := src.Config
+	types := src.Types
+	if len(types) == 0 {
+		types = cfg.Types
+	}
+	types = model.NormalizeScanTypes(types)
+	if len(types) == 0 {
+		types = []string{"sast", "secrets", "sca", "iac"}
+	}
+	cfg.Types = types
+	if strings.TrimSpace(cfg.Path) == "" {
+		cfg.Path = src.Path
+	}
+	if strings.TrimSpace(cfg.Path) == "" {
+		cfg.Path = project.Path
+	}
+	if strings.TrimSpace(cfg.Target) == "" {
+		cfg.Target = src.Target
+	}
+	srvCfg := s.config()
+	if srvCfg.Scan.UseTools {
+		cfg.UseTools = true
+	}
+	if cfg.MaxFileBytes <= 0 {
+		cfg.MaxFileBytes = srvCfg.Scan.MaxFileBytes
+	}
+	if cfg.Concurrency <= 0 {
+		cfg.Concurrency = srvCfg.Scan.Concurrency
+	}
+	if cfg.MaxRequests <= 0 {
+		cfg.MaxRequests = srvCfg.Scan.MaxRequests
+	}
+	if cfg.TimeoutSec <= 0 {
+		cfg.TimeoutSec = srvCfg.Scan.TimeoutSec
+	}
+	if cfg.Intensity == "" {
+		cfg.Intensity = srvCfg.Scan.Intensity
+	}
+	if cfg.RunApp && strings.TrimSpace(cfg.Target) != "" {
+		cfg.RunApp = false
+	}
+	if cfg.RunApp {
+		if _, derr := apprun.Detect(cfg.Path); derr != nil {
+			writeError(w, http.StatusBadRequest, "cannot start the app automatically: "+derr.Error())
+			return
+		}
+		if derr := apprun.DockerAvailable(); derr != nil {
+			writeError(w, http.StatusBadRequest, "cannot start the app automatically: "+derr.Error())
+			return
+		}
+	}
+	sc := &model.Scan{
+		ProjectID: project.ID, Types: types, Target: cfg.Target, Path: cfg.Path,
+		Status: "queued", Stage: "queued", Trigger: "rescan", Origin: u.Username,
+		Config: cfg, CreatedAt: model.Now(),
+	}
+	if err := s.store.CreateScan(sc); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not create scan: "+err.Error())
+		return
+	}
+	s.audit(r, u.Username, "scan.rescan", sc.ID, "source="+src.ID+" project="+project.ID+" types="+strings.Join(types, ","))
+	s.jobs.enqueue(sc.ID)
+	writeJSON(w, http.StatusCreated, sc)
+}
+
 func (s *Server) loadScanForUser(w http.ResponseWriter, r *http.Request) (*model.Scan, *model.User, bool) {
 	u, ok := s.requireUser(w, r)
 	if !ok {

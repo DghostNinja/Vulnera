@@ -754,6 +754,23 @@ export async function renderScans(root, ctx) {
           row.appendChild(h('td', { class: 'num' }, sc.summary ? fmtNumber1(sc.summary.risk_score) : 'n/a'));
           row.appendChild(h('td', { class: 'nowrap' }, fmtTimestamp(sc.created_at)));
           const actionCell = h('td', {});
+          if (!active && ctx.canWrite()) {
+            actionCell.appendChild(h('button', {
+              class: 'btn btn-secondary btn-small', type: 'button',
+              style: { marginRight: '6px' },
+              title: 'Run a new scan with the same project, target and settings',
+              onClick: async (e) => {
+                e.stopPropagation();
+                try {
+                  const fresh = await api(`/api/scans/${encodeURIComponent(sc.id)}/rescan`, { method: 'POST' });
+                  toast('Rescan queued.', 'success');
+                  location.hash = `#/scans/${encodeURIComponent(fresh.id)}`;
+                } catch (err) {
+                  toast(err.message || 'Could not start rescan.', 'error');
+                }
+              },
+            }, 'Rescan'));
+          }
           if (active && ctx.canWrite()) {
             actionCell.appendChild(h('button', {
               class: 'btn btn-danger btn-small',
@@ -867,6 +884,21 @@ export async function renderScanDetail(root, ctx, id) {
             });
           },
         }, 'Cancel scan'));
+      }
+      if (!active && ctx.canWrite()) {
+        headerActions.push(h('button', {
+          class: 'btn btn-secondary', type: 'button',
+          title: 'Run a new scan with the same project, target and settings',
+          onClick: async () => {
+            try {
+              const fresh = await api(`/api/scans/${encodeURIComponent(sc.id)}/rescan`, { method: 'POST' });
+              toast('Rescan queued.', 'success');
+              location.hash = `#/scans/${encodeURIComponent(fresh.id)}`;
+            } catch (err) {
+              toast(err.message || 'Could not start rescan.', 'error');
+            }
+          },
+        }, 'Rescan'));
       }
       if (ctx.isAdmin()) {
         headerActions.push(h('button', {
