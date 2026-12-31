@@ -37,7 +37,8 @@ body{margin:0;background:#e9edf2;color:var(--ink);font:13.5px/1.55 Arial,"Helvet
 /* Cover */
 .cover{padding:0}
 .cover-band{background:var(--accent);color:#fff;padding:40px 48px 34px}
-.cover-band .brand{font-size:15px;font-weight:700;letter-spacing:.04em}
+.cover-band .brand{font-size:15px;font-weight:700;letter-spacing:.04em;display:flex;align-items:center;gap:9px}
+.cover-band .brand .vulnera-mark{width:22px;height:22px;display:block;flex-shrink:0}
 .cover-band .conf{float:right;font-size:10px;letter-spacing:.12em;text-transform:uppercase;border:1px solid rgba(255,255,255,.55);padding:3px 9px;border-radius:2px}
 .cover-body{padding:52px 48px 30px}
 .cover-body h1{font-size:34px;line-height:1.15;margin:10px 0 8px;color:var(--accent);letter-spacing:-.01em}
@@ -155,7 +156,7 @@ pre{margin:0 0 10px;padding:12px 14px;background:#0f172a;color:#e2e8f0;border-ra
 	// ---------------- Cover ----------------
 	b.WriteString("<section class=\"cover\">\n")
 	b.WriteString("<div class=\"cover-band\">")
-	fmt.Fprintf(&b, "<span class=\"brand\">%s</span><span class=\"conf\">Confidential</span>", esc(org))
+	fmt.Fprintf(&b, "<span class=\"brand\">%s<span>%s</span></span><span class=\"conf\">Confidential</span>", vulneraMarkSVG("vulnera-mark"), esc(org))
 	b.WriteString("</div>\n<div class=\"cover-body\">\n")
 	b.WriteString("<div class=\"eyebrow\">Application Security Assessment</div>\n")
 	b.WriteString("<h1>Security Assessment Report</h1>\n")
@@ -651,4 +652,12 @@ func writeHTMLCVEs(b *strings.Builder, doc *Document) {
 			esc(c.CVE), badges, esc(c.Title), typeLine, severityColor(c.Severity), esc(strings.ToUpper(c.Severity)), strings.Join(pkgs, "<br>"), esc(c.Remediation))
 	}
 	b.WriteString("</tbody></table></div>\n</div>\n")
+}
+
+// vulneraMarkSVG returns the small monochrome Vulnera mark used on the report
+// cover band. Inline SVG keeps the HTML report fully self-contained.
+func vulneraMarkSVG(class string) string {
+	return `<svg class="` + class + `" viewBox="0 0 512 512" aria-hidden="true">` +
+		`<path d="M102.64 117.76 L199.84 117.76 L256 314.32 L256 411.52 Z" fill="#FFFFFF" fill-opacity="0.72"/>` +
+		`<path d="M276 326.32 L328 129.76 L418 129.76 L276 423.52 Z" fill="#FFFFFF"/></svg>`
 }

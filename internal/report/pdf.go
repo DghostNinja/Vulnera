@@ -118,6 +118,23 @@ func (b *pdfBuilder) fillRect(x, yTop, w, h float64, c pdfRGB) {
 	fmt.Fprintf(&b.cur.buf, "%.3f %.3f %.3f rg %.2f %.2f %.2f %.2f re f\n", c.r, c.g, c.b, x, y, w, h)
 }
 
+// fillPoly fills a closed polygon; points use top-based y coordinates.
+func (b *pdfBuilder) fillPoly(points [][2]float64, c pdfRGB) {
+	if len(points) < 3 {
+		return
+	}
+	fmt.Fprintf(&b.cur.buf, "%.3f %.3f %.3f rg\n", c.r, c.g, c.b)
+	for i, p := range points {
+		y := pdfH - p[1]
+		if i == 0 {
+			fmt.Fprintf(&b.cur.buf, "%.2f %.2f m\n", p[0], y)
+		} else {
+			fmt.Fprintf(&b.cur.buf, "%.2f %.2f l\n", p[0], y)
+		}
+	}
+	b.cur.buf.WriteString("h f\n")
+}
+
 func (b *pdfBuilder) strokeRect(x, yTop, w, h float64, lw float64, c pdfRGB) {
 	if w <= 0 || h <= 0 {
 		return
@@ -316,7 +333,20 @@ func (b *pdfBuilder) drawCover() {
 	// Header band
 	b.fillRect(0, 0, pdfW, 236, b.accent)
 	white := pdfRGB{1, 1, 1}
-	b.text(pdfML, 56, b.org, "F2", 15, white)
+	// Small monochrome Vulnera mark beside the organisation name.
+	markSize := 22.0
+	markTop := 37.0
+	scale := markSize / 512.0
+	mapPts := func(raw [][2]float64) [][2]float64 {
+		out := make([][2]float64, 0, len(raw))
+		for _, p := range raw {
+			out = append(out, [2]float64{pdfML + p[0]*scale, markTop + p[1]*scale})
+		}
+		return out
+	}
+	b.fillPoly(mapPts([][2]float64{{102.64, 117.76}, {199.84, 117.76}, {256, 314.32}, {256, 411.52}}), pdfRGB{0.84, 0.9, 1})
+	b.fillPoly(mapPts([][2]float64{{276, 326.32}, {328, 129.76}, {418, 129.76}, {276, 423.52}}), white)
+	b.text(pdfML+markSize+8, 56, b.org, "F2", 15, white)
 	b.textRight(pdfW-pdfMR, 56, "CONFIDENTIAL", "F2", 8.5, white)
 	b.text(pdfML, 82, "APPLICATION SECURITY ASSESSMENT", "F1", 8.5, pdfRGB{0.86, 0.9, 0.96})
 	b.text(pdfML, 146, "Security Assessment Report", "F2", 29, white)

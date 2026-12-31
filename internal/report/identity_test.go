@@ -15,6 +15,13 @@ func TestReportCarriesCodebaseIdentity(t *testing.T) {
 		Path:      "/srv/code/payments-api",
 		SourceRef: "main@abc1234", SourceType: "git",
 	}
+	htmlData, err := Build(KindTechnical, FormatHTML, in)
+	if err != nil {
+		t.Fatalf("html build: %v", err)
+	}
+	if !strings.Contains(string(htmlData), `class="vulnera-mark"`) {
+		t.Fatalf("html report cover missing Vulnera logo mark")
+	}
 	for _, format := range []string{FormatHTML, FormatPDF, FormatMarkdown, FormatJSON} {
 		data, err := Build(KindTechnical, format, in)
 		if err != nil {
