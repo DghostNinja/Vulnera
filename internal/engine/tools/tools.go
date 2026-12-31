@@ -20,6 +20,8 @@ import (
 type Options struct {
 	Timeout     time.Duration
 	MaxFindings int
+	// TargetURL is the live web target for HTTP pass-through tools such as ZAP.
+	TargetURL string
 }
 
 type Adapter struct {
@@ -88,7 +90,11 @@ func DefaultAdapters() []Adapter {
 		{
 			Name: "trivy", Kind: "sca", Binary: "trivy", VersionArgs: []string{"--version"},
 			BuildArgs: func(target string) []string {
-				return []string{"fs", "--quiet", "--format", "json", "--scanners", "vuln", target}
+				args := []string{"fs", "--quiet", "--format", "json", "--scanners", "vuln"}
+				if dir, ok := trivyCacheDir(); ok {
+					args = append(args, "--cache-dir", dir, "--skip-db-update", "--skip-java-db-update", "--offline-scan")
+				}
+				return append(args, target)
 			},
 			Parse: parseTrivy,
 		},
@@ -165,7 +171,29 @@ func RunAll(ctx context.Context, target string, names []string, opts Options) ([
 	var statuses []model.ToolStatus
 	var warnings []string
 	found := map[string]bool{}
+	nativeZapRan := false
+	zapWanted := len(want) == 0 || want["zap"] || want["zap-cli"]
+	if zapWanted {
+		zurl := strings.TrimSpace(opts.TargetURL)
+		if zurl == "" && (strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://")) {
+			zurl = target
+		}
+		if zurl != "" && ZapReachable() {
+			zf, zw := RunZapAPI(ctx, zurl, opts)
+			findings = append(findings, zf...)
+			warnings = append(warnings, zw...)
+			statuses = append(statuses, model.ToolStatus{Name: "zap", Kind: "dast", Installed: true})
+			found["zap"] = true
+			found["zap-cli"] = true
+			nativeZapRan = true
+		} else if want["zap"] || want["zap-cli"] {
+			warnings = append(warnings, fmt.Sprintf("tool zap: daemon not reachable at %s; start ZAP daemon or set ZAP_API_URL", zapBaseURL()))
+		}
+	}
 	for _, a := range adapters {
+		if nativeZapRan && strings.EqualFold(a.Name, "zap-cli") {
+			continue
+		}
 		if len(want) > 0 && !want[strings.ToLower(a.Name)] {
 			continue
 		}
@@ -977,4 +1005,27 @@ func nonEmptySlice(vals ...string) []string {
 		}
 	}
 	return out
+}
+
+// trivyCacheDir returns the trivy cache directory when a preloaded vulnerability
+// database is present. In that case the adapter runs fully offline instead of
+// stalling on a registry download.
+func trivyCacheDir() (string, bool) {
+	candidates := []string{}
+	if env := strings.TrimSpace(os.Getenv("TRIVY_CACHE_DIR")); env != "" {
+		candidates = append(candidates, env)
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		candidates = append(candidates, home+"/.cache/trivy")
+	}
+	candidates = append(candidates, "/opt/trivy-cache")
+	for _, d := range candidates {
+		if st, err := os.Stat(d + "/db/trivy.db"); err == nil && !st.IsDir() && st.Size() > 0 {
+			meta := d + "/db/metadata.json"
+			if _, merr := os.Stat(meta); merr == nil {
+				return d, true
+			}
+		}
+	}
+	return "", false
 }

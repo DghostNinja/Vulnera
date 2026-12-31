@@ -254,8 +254,8 @@ Common CLI commands:
 
 - `vulnera:latest` is the small core image (about 97 MB). Built-in engines only.
 - `vulnera:tools` bundles semgrep, gitleaks, trivy, checkov and osv-scanner and sets `VULNERA_USE_TOOLS=true`, so scans use them automatically.
-- Trivy needs a vulnerability database. The image tries to pre-download it at build time; if that is skipped, trivy downloads it on its first scan (needs internet).
-- ZAP is not bundled. The zap-cli adapter activates when `zap-cli` is on PATH and a ZAP daemon is reachable.
+- Trivy needs a vulnerability database (about 157 MB compressed, 2 GB extracted). The image does not bake it in. Mount a cache at `/opt/trivy-cache`: the Vulnera adapter detects `/opt/trivy-cache/db/trivy.db` and runs trivy offline automatically. To populate it once: `docker run --rm -v vulnera-trivy:/opt/trivy-cache --entrypoint trivy vulnera:tools image --download-db-only` (slow on low bandwidth). Without a cache, trivy downloads its DB on the first online scan.
+- ZAP is not bundled. Vulnera uses the ZAP daemon REST API directly (no zap-cli needed): run `zaproxy -daemon -silent -host 127.0.0.1 -port 8090 -config api.disablekey=true` and optionally set `ZAP_API_URL` / `ZAP_API_KEY`. Default mode is spider plus passive scan (safe); `ZAP_ACTIVE_SCAN=1` opts into active scanning. The Integrations page shows ZAP as available when the daemon answers.
 - The tools image targets linux/amd64.
 
 ## 12. Troubleshooting

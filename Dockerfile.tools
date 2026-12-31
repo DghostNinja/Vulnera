@@ -41,9 +41,11 @@ RUN python3 -m venv /opt/scanners \
 # Pre-download the Trivy vulnerability database so scans work without waiting on
 # a first-run download. Override TRIVY_CACHE_DIR if you want runtime updates.
 ENV TRIVY_CACHE_DIR=/opt/trivy-cache NO_COLOR=1
-RUN mkdir -p /opt/trivy-cache \
- && (timeout 120 trivy image --download-db-only --no-progress || echo "trivy database warm-up skipped; trivy will download it on first scan") \
- && chmod -R a+rX /opt/trivy-cache
+# Trivy needs a vulnerability database (~2 GB extracted). The image does not
+# bake it in; mount a preloaded cache at /opt/trivy-cache or let trivy download
+# it on first online scan. When /opt/trivy-cache/db/trivy.db exists the
+# Vulnera adapter runs trivy offline automatically.
+RUN mkdir -p /opt/trivy-cache && chmod -R a+rwX /opt/trivy-cache
 
 COPY --from=build /out/vulnera /usr/local/bin/vulnera
 RUN useradd --system --uid 10001 --create-home --home-dir /data --shell /usr/sbin/nologin vulnera \

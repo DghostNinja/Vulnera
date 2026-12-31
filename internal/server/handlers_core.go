@@ -1347,8 +1347,19 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 	}
 	statuses := tools.Detect()
 	useTools := s.config().Scan.UseTools
+	zapUp := tools.ZapReachable()
+	replacedZap := false
 	for i := range statuses {
+		if statuses[i].Name == "zap-cli" && zapUp {
+			statuses[i] = model.ToolStatus{Name: "zap", Kind: "dast", Installed: true, Path: tools.ZapBaseURL(), Note: "ZAP daemon reachable (native REST integration: spider + passive scan)"}
+			replacedZap = true
+		} else if statuses[i].Name == "zap-cli" && !zapUp {
+			statuses[i].Note = "No ZAP daemon detected. Start zaproxy in daemon mode and set ZAP_API_URL/ZAP_API_KEY if not on 127.0.0.1:8090."
+		}
 		statuses[i].Enabled = useTools && statuses[i].Installed
+	}
+	if zapUp && !replacedZap {
+		statuses = append(statuses, model.ToolStatus{Name: "zap", Kind: "dast", Installed: true, Enabled: useTools, Path: tools.ZapBaseURL(), Note: "ZAP daemon reachable (native REST integration: spider + passive scan)"})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tools": statuses, "use_tools": useTools})
 }

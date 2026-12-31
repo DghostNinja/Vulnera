@@ -242,7 +242,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	var toolIntegrations []string
 	if opts.Config.UseTools {
 		names := opts.Tools
-		tf, statuses, warnings2 := tools.RunAll(ctx, opts.Root, names, tools.Options{Timeout: 90 * time.Second})
+		tf, statuses, warnings2 := tools.RunAll(ctx, opts.Root, names, tools.Options{Timeout: 90 * time.Second, TargetURL: opts.Target})
 		allFindings = append(allFindings, tf...)
 		warnings = append(warnings, warnings2...)
 		for _, st := range statuses {

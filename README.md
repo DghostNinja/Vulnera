@@ -50,7 +50,25 @@ This image (about 1.1 GB) also bundles semgrep, gitleaks, trivy, checkov and osv
       -v vulnera-data:/data -e VULNERA_ADMIN_PASSWORD=change-me \
       vulnera:tools
 
-Trivy downloads its vulnerability database on the first scan that uses it, which needs internet.
+Trivy needs a vulnerability database (about 157 MB compressed, 2 GB extracted). The image does not bake it in. Either let Trivy download it on the first online scan (can be slow), or supply a cache:
+
+    docker volume create vulnera-trivy
+    # one-time online populate (slow on low bandwidth links)
+    docker run --rm -v vulnera-trivy:/opt/trivy-cache --entrypoint trivy vulnera:tools image --download-db-only
+    # then run with the cache mounted; the adapter detects it and runs offline
+    docker run -d --name vulnera -p 127.0.0.1:8080:8080 -v vulnera-data:/data \
+      -v vulnera-trivy:/opt/trivy-cache -e VULNERA_ADMIN_PASSWORD=change-me vulnera:tools
+
+When `/opt/trivy-cache/db/trivy.db` and `metadata.json` exist, Vulnera automatically adds `--skip-db-update --offline-scan` so trivy never stalls on the network.
+
+ZAP is not bundled in the image. Vulnera talks to a ZAP daemon over its REST API (native, no zap-cli needed). Start a daemon and point `ZAP_API_URL` at it:
+
+    zaproxy -daemon -silent -host 127.0.0.1 -port 8090 -config api.disablekey=true
+
+    export ZAP_API_URL=http://127.0.0.1:8090
+    export ZAP_API_KEY=your-api-key        # only if the daemon requires one
+
+Run the CLI or server with those environment variables set (inside Docker, use `--network host` or a routable ZAP address). By default Vulnera runs ZAP spider plus passive scan (safe). Set `ZAP_ACTIVE_SCAN=1` to opt in to active scanning. The Integrations page reports ZAP as available when the daemon answers.
 
 ### Option C: Run from source
 
