@@ -1,0 +1,33 @@
+services:
+  vulnera:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: vulnera:latest
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      VULNERA_ADMIN_PASSWORD: "${VULNERA_ADMIN_PASSWORD:-}"
+    volumes:
+      - vulnera-data:/data
+    restart: unless-stopped
+
+  # Full scanner bundle. Start with: docker compose --profile tools up -d vulnera-tools
+  # (use only one service at a time; both share the data volume and port policy).
+  vulnera-tools:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: Dockerfile.tools
+    image: vulnera:tools
+    ports:
+      - "127.0.0.1:8081:8080"
+    environment:
+      VULNERA_ADMIN_PASSWORD: "${VULNERA_ADMIN_PASSWORD:-}"
+      VULNERA_USE_TOOLS: "true"
+    volumes:
+      - vulnera-data:/data
+    restart: unless-stopped
+
+volumes:
+  vulnera-data:

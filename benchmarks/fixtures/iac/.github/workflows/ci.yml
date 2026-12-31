@@ -1,0 +1,9 @@
+name: ci
+on: [pull_request_target]
+permissions: write-all
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: some-org/some-action@v1
+      - run: echo "${{ github.event.pull_request.title }}"

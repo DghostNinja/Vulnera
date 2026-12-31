@@ -1,0 +1,48 @@
+{
+  "name": "dast-server",
+  "suite": "dast-server",
+  "skip": true,
+  "skip_reason": "DAST engine is scheduled for Phase B; local fixture server is included for in-process use.",
+  "safe": false,
+  "expect_zero": false,
+  "engines": [
+    "dast"
+  ],
+  "findings": [
+    {
+      "id": "dast-xss",
+      "engine": "dast",
+      "category": "xss",
+      "file": "/echo",
+      "severity": "high"
+    },
+    {
+      "id": "dast-open-redirect",
+      "engine": "dast",
+      "category": "open_redirect",
+      "file": "/redirect",
+      "severity": "medium"
+    },
+    {
+      "id": "dast-path-traversal",
+      "engine": "dast",
+      "category": "path_traversal",
+      "file": "/file",
+      "severity": "high"
+    },
+    {
+      "id": "dast-sqli",
+      "engine": "dast",
+      "category": "sql_injection",
+      "file": "/search",
+      "severity": "high"
+    },
+    {
+      "id": "dast-exposed-file",
+      "engine": "dast",
+      "category": "sensitive_file_exposure",
+      "file": "/.env",
+      "severity": "high"
+    }
+  ]
+}

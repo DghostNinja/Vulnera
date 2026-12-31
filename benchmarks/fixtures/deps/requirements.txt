@@ -1,0 +1,3 @@
+requests==2.19.0
+reqeusts==1.0.0
+flask==0.12.0

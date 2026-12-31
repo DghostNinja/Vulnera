@@ -1,0 +1,501 @@
+package scan
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"vulnera/internal/ai"
+	"vulnera/internal/engine/apisec"
+	"vulnera/internal/engine/dast"
+	"vulnera/internal/engine/iac"
+	"vulnera/internal/engine/sast"
+	"vulnera/internal/engine/sca"
+	"vulnera/internal/engine/secrets"
+	"vulnera/internal/engine/tools"
+	"vulnera/internal/fileutil"
+	"vulnera/internal/investigate"
+	"vulnera/internal/model"
+	"vulnera/internal/remediate"
+	"vulnera/internal/store"
+	"vulnera/internal/triage"
+	"vulnera/internal/verify"
+)
+
+type Progress struct {
+	Stage      string
+	Engine     string
+	Index      int
+	Total      int
+	Files      int
+	Lines      int
+	Findings   int
+	DurationMS int64
+	Overall    float64
+	Message    string
+}
+
+type Options struct {
+	Root         string
+	Target       string
+	Types        []string
+	Config       model.ScanConfig
+	Store        *store.Store
+	ProjectID    string
+	ScanID       string
+	IntelDir     string
+	AllowNetwork bool
+	Offline      bool
+	Tools        []string
+	Progress     func(Progress)
+	AI           *ai.Router
+	AIUser       string
+}
+
+type Result struct {
+	Scan          *model.Scan
+	Findings      []model.Finding
+	Investigation *model.Investigation
+	Warnings      []string
+	BaselineFixed []model.Finding
+}
+
+type engineResult struct {
+	name     string
+	findings []model.Finding
+	stats    fileutil.Stats
+	warnings []string
+	duration int64
+}
+
+var canonicalOrder = []string{"sast", "secrets", "sca", "iac", "dast", "api"}
+
+func canonicalize(types []string) []string {
+	set := map[string]bool{}
+	for _, t := range types {
+		set[t] = true
+	}
+	var out []string
+	for _, t := range canonicalOrder {
+		if set[t] {
+			out = append(out, t)
+			delete(set, t)
+		}
+	}
+	var rest []string
+	for t := range set {
+		rest = append(rest, t)
+	}
+	sort.Strings(rest)
+	return append(out, rest...)
+}
+
+// Run executes the full Phase A scan pipeline: local engines (and optional
+// external tools), deterministic verification, investigation, remediation and
+// persistence. Progress callbacks are invoked from the calling goroutine.
+func Run(ctx context.Context, opts Options) (*Result, error) {
+	start := time.Now()
+	if opts.Config.MaxFileBytes <= 0 {
+		opts.Config.MaxFileBytes = 2 * 1024 * 1024
+	}
+	if len(opts.Types) == 0 {
+		opts.Types = []string{"sast", "secrets", "sca", "iac"}
+	}
+	types := canonicalize(model.NormalizeScanTypes(opts.Types))
+
+	scanID := opts.ScanID
+	projectID := opts.ProjectID
+	var scan *model.Scan
+	if opts.Store != nil && scanID != "" {
+		if existing, err := opts.Store.GetScan(scanID); err == nil {
+			scan = existing
+			if projectID == "" {
+				projectID = scan.ProjectID
+			}
+		}
+	}
+	if scan == nil {
+		if scanID == "" {
+			scanID = model.NewShortID("scan")
+		}
+		now := model.Now()
+		scan = &model.Scan{
+			ID:        scanID,
+			ProjectID: projectID,
+			Types:     types,
+			Target:    opts.Target,
+			Path:      opts.Root,
+			Status:    "queued",
+			Stage:     "queued",
+			Trigger:   "cli",
+			Config:    opts.Config,
+			CreatedAt: now,
+		}
+		if opts.Store != nil {
+			if err := opts.Store.CreateScan(scan); err != nil {
+				return nil, fmt.Errorf("create scan: %w", err)
+			}
+		}
+	}
+	scan.Types = types
+	scan.Path = opts.Root
+	scan.Target = opts.Target
+	scan.Config = opts.Config
+	scan.Status = "running"
+	scan.Stage = "starting"
+	scan.Progress = 0
+	scan.StartedAt = &start
+	scan.ProjectID = projectID
+	if opts.Store != nil {
+		if err := opts.Store.UpdateScan(scan); err != nil {
+			return nil, fmt.Errorf("update scan: %w", err)
+		}
+	}
+	progress := func(p Progress) {
+		if p.Overall > 0 {
+			scan.Progress = p.Overall
+		}
+		if p.Stage != "" {
+			scan.Stage = p.Stage
+		}
+		if opts.Store != nil {
+			_ = opts.Store.UpdateScan(scan)
+		}
+		if opts.Progress != nil {
+			opts.Progress(p)
+		}
+	}
+	progress(Progress{Stage: "starting", Overall: 0.02})
+
+	// Select supported engines. DAST and API require their target inputs.
+	var runTypes []string
+	var skipped []string
+	warnings := []string{}
+	target := opts.Target
+	if target == "" {
+		target = opts.Config.Target
+	}
+	for _, t := range types {
+		switch t {
+		case "sast", "secrets", "sca", "iac":
+			runTypes = append(runTypes, t)
+		case "dast":
+			if target == "" {
+				skipped = append(skipped, t)
+				warnings = append(warnings, "dast: target URL not provided")
+			} else {
+				runTypes = append(runTypes, t)
+			}
+		case "api":
+			if opts.Config.OpenAPI == "" {
+				skipped = append(skipped, t)
+				warnings = append(warnings, "api: OpenAPI specification not provided")
+			} else {
+				runTypes = append(runTypes, t)
+			}
+		default:
+			skipped = append(skipped, t)
+			warnings = append(warnings, fmt.Sprintf("%s: unknown scan type", t))
+		}
+	}
+	if opts.Target == "" && target != "" {
+		opts.Target = target
+	}
+
+	var allFindings []model.Finding
+	runNames := []string{}
+	totalSteps := len(runTypes) + 1
+	idxMap := map[string]int{}
+	results := make([]engineResult, len(runTypes))
+	if len(runTypes) > 0 {
+		ch := make(chan engineResult, len(runTypes))
+		for i, name := range runTypes {
+			idxMap[name] = i
+			go func(name string) {
+				ch <- runEngine(ctx, name, opts)
+			}(name)
+		}
+		for got := 0; got < len(runTypes); got++ {
+			res := <-ch
+			results[idxMap[res.name]] = res
+			warnings = append(warnings, res.warnings...)
+			allFindings = append(allFindings, res.findings...)
+			progress(Progress{
+				Stage: "engines", Engine: res.name, Index: got + 1, Total: totalSteps,
+				Files: res.stats.FilesScanned, Lines: res.stats.LinesScanned, Findings: len(res.findings),
+				DurationMS: res.duration, Overall: 0.05 + 0.55*float64(got+1)/float64(totalSteps),
+			})
+		}
+	}
+
+	for _, name := range runTypes {
+		runNames = append(runNames, name)
+	}
+
+	// Optional external tool adapters.
+	var toolIntegrations []string
+	if opts.Config.UseTools {
+		names := opts.Tools
+		tf, statuses, warnings2 := tools.RunAll(ctx, opts.Root, names, tools.Options{Timeout: 90 * time.Second})
+		allFindings = append(allFindings, tf...)
+		warnings = append(warnings, warnings2...)
+		for _, st := range statuses {
+			if st.Installed {
+				toolIntegrations = append(toolIntegrations, st.Name)
+			}
+		}
+		if names == nil && len(toolIntegrations) > 0 {
+			runNames = append(runNames, "tools")
+		}
+		progress(Progress{Stage: "tools", Findings: len(tf), Overall: 0.62})
+	}
+
+	// Repository-wide file and line counts for the summary.
+	filesScanned, linesScanned := repoStats(opts.Root, opts.Config, results)
+
+	// Verification, deduplication and correlation.
+	verified := verify.VerifyFindings(allFindings, verify.Options{
+		Root: opts.Root, Store: opts.Store, IntelDir: opts.IntelDir,
+	})
+	// Deterministic cross-engine duplicate suppression (always on).
+	if deduped, suppressed := triage.SuppressDuplicates(verified); suppressed > 0 {
+		verified = deduped
+		warnings = append(warnings, fmt.Sprintf("triage: suppressed %d duplicate findings across engines", suppressed))
+	}
+	progress(Progress{Stage: "verify", Findings: len(verified), Overall: 0.7})
+
+	// Baseline comparison.
+	var baselineFixed []model.Finding
+	baselineID := opts.Config.BaselineScanID
+	if baselineID != "" && opts.Store != nil {
+		if _, err := opts.Store.GetScan(baselineID); err == nil {
+			if baseFindings, err := opts.Store.ScanFindings(baselineID); err == nil {
+				verified, baselineFixed, _, _ = verify.CompareBaseline(verified, baseFindings)
+			}
+		} else {
+			warnings = append(warnings, fmt.Sprintf("baseline scan %s not found", baselineID))
+		}
+	}
+
+	// Deterministic investigation.
+	invOpts := investigate.Options{
+		ScanID: scanID, ProjectID: projectID, Root: opts.Root, Store: opts.Store,
+		Budget: 200, Workers: 4, Excludes: opts.Config.Excludes,
+	}
+	if opts.Config.AI && opts.AI != nil {
+		invOpts.AI = &ai.InvestigationReviewer{Router: opts.AI, UserID: opts.AIUser}
+	}
+	updatedFindings, investigation, err := investigate.Run(ctx, verified, invOpts)
+	verified = updatedFindings
+	if err != nil {
+		warnings = append(warnings, fmt.Sprintf("investigate: %v", err))
+	}
+	progress(Progress{Stage: "investigate", Findings: len(verified), Overall: 0.82})
+
+	// AI false-positive triage. Only runs when AI is enabled for the scan and a
+	// provider is usable. The model may reject low-confidence findings with
+	// high confidence; it can never confirm a finding.
+	if opts.Config.AI && opts.AI != nil && opts.AI.HasUsableProvider() {
+		triaged, tstats, terr := triage.AIReview(ctx, opts.AI, opts.AIUser, verified, opts.Root, 12)
+		verified = triaged
+		if terr != nil {
+			warnings = append(warnings, fmt.Sprintf("ai triage: %v", terr))
+		} else if tstats.Reviewed > 0 {
+			warnings = append(warnings, fmt.Sprintf("ai triage: reviewed %d findings, rejected %d false positives, %d uncertain, %d true positives recorded", tstats.Reviewed, tstats.Rejected, tstats.Uncertain, tstats.Confirmed))
+		}
+		progress(Progress{Stage: "triage", Findings: len(verified), Overall: 0.86})
+	}
+
+	// Remediation guidance and patches.
+	remediate.GenerateAll(verified, opts.Root)
+	progress(Progress{Stage: "remediate", Findings: len(verified), Overall: 0.9})
+
+	// Persist findings and scan completion.
+	finished := time.Now()
+	durationMS := finished.Sub(start).Milliseconds()
+	finalFindings := verified
+	if opts.Store != nil {
+		if projectID != "" {
+			if _, err := opts.Store.UpsertFindings(projectID, scanID, finalFindings); err != nil {
+				scan.Status = "failed"
+				scan.Error = err.Error()
+				scan.FinishedAt = &finished
+				scan.DurationMS = durationMS
+				_ = opts.Store.UpdateScan(scan)
+				return nil, fmt.Errorf("persist findings: %w", err)
+			}
+		} else {
+			warnings = append(warnings, "scan has no project id; findings were not persisted")
+		}
+	}
+	summary := buildSummary(finalFindings, filesScanned, linesScanned, runNames, skipped, toolIntegrations, warnings, durationMS)
+	scan.Summary = &summary
+	if ctx.Err() != nil {
+		scan.Status = "cancelled"
+		scan.Error = "scan cancelled"
+	} else {
+		scan.Status = "completed"
+	}
+	scan.Stage = "done"
+	scan.Progress = 1
+	scan.FinishedAt = &finished
+	scan.DurationMS = durationMS
+	if opts.Store != nil {
+		if err := opts.Store.UpdateScan(scan); err != nil {
+			return nil, fmt.Errorf("update scan: %w", err)
+		}
+	}
+	progress(Progress{Stage: "done", Findings: len(finalFindings), DurationMS: durationMS, Overall: 1})
+
+	return &Result{
+		Scan: scan, Findings: finalFindings, Investigation: investigation,
+		Warnings: warnings, BaselineFixed: baselineFixed,
+	}, nil
+}
+
+func runEngine(ctx context.Context, name string, opts Options) engineResult {
+	start := time.Now()
+	res := engineResult{name: name}
+	switch name {
+	case "secrets":
+		f, stats, w := secrets.Scan(ctx, opts.Root, secrets.Options{
+			Excludes: opts.Config.Excludes, MaxFileBytes: opts.Config.MaxFileBytes, IncludeTests: opts.Config.IncludeTests,
+		})
+		res.findings, res.stats, res.warnings = f, stats, w
+	case "sast":
+		f, stats, w := sast.Scan(ctx, opts.Root, sast.Options{
+			Excludes: opts.Config.Excludes, MaxFileBytes: opts.Config.MaxFileBytes, IncludeTests: opts.Config.IncludeTests,
+		})
+		res.findings, res.stats, res.warnings = f, stats, w
+	case "sca":
+		allowNet := opts.AllowNetwork && !opts.Offline
+		if hasOfflineIntel(opts.Root, opts.IntelDir) {
+			allowNet = false
+		}
+		var researcher sca.AdvisoryResearcher
+		if opts.Config.AI && opts.AI != nil {
+			researcher = &ai.AdvisoryResearcher{Router: opts.AI, UserID: opts.AIUser}
+		}
+		f, stats, w := sca.Scan(ctx, opts.Root, sca.Options{
+			Excludes: opts.Config.Excludes, MaxFileBytes: opts.Config.MaxFileBytes, IncludeTests: opts.Config.IncludeTests,
+			Offline: !allowNet, AllowNetwork: allowNet, Store: opts.Store, IntelDir: opts.IntelDir,
+			AI: researcher,
+		})
+		res.findings, res.stats, res.warnings = f, stats, w
+	case "iac":
+		f, stats, w := iac.Scan(ctx, opts.Root, iac.Options{
+			Excludes: opts.Config.Excludes, MaxFileBytes: opts.Config.MaxFileBytes, IncludeTests: opts.Config.IncludeTests,
+		})
+		res.findings, res.stats, res.warnings = f, stats, w
+	case "dast":
+		target := opts.Target
+		if target == "" {
+			target = opts.Config.Target
+		}
+		cfgDast := opts.Config
+		if cfgDast.OpenAPI != "" && len(cfgDast.ProtectedPaths) == 0 && cfgDast.Auth != nil {
+			candidates := []string{cfgDast.OpenAPI}
+			if !filepath.IsAbs(cfgDast.OpenAPI) && opts.Root != "" {
+				candidates = append(candidates, filepath.Join(opts.Root, cfgDast.OpenAPI))
+			}
+			for _, cand := range candidates {
+				if spec, serr := apisec.ParseSpecFile(cand); serr == nil {
+					seen := map[string]bool{}
+					var paths []string
+					for _, ep := range spec.Endpoints {
+						if ep.HasSecurity && !seen[ep.Path] {
+							seen[ep.Path] = true
+							paths = append(paths, ep.Path)
+						}
+					}
+					cfgDast.ProtectedPaths = paths
+					break
+				}
+			}
+		}
+		f, w := dast.Scan(ctx, dast.Options{Target: target, Config: cfgDast})
+		res.findings, res.warnings = f, w
+	case "api":
+		target := opts.Target
+		if target == "" {
+			target = opts.Config.Target
+		}
+		f, w := apisec.Scan(ctx, apisec.Options{
+			Target: target, SpecPath: opts.Config.OpenAPI, Root: opts.Root, Config: opts.Config,
+		})
+		res.findings, res.warnings = f, w
+	default:
+		res.warnings = []string{fmt.Sprintf("%s: unknown scan type", name)}
+	}
+	res.duration = time.Since(start).Milliseconds()
+	return res
+}
+
+func hasOfflineIntel(root, intelDir string) bool {
+	candidates := []string{intelDir, root}
+	for _, base := range candidates {
+		if base == "" {
+			continue
+		}
+		for _, name := range []string{"offline_intel.json", "offline-intel.json", filepath.Join("intel", "osv.json"), filepath.Join("intel", "advisories.json")} {
+			path := filepath.Join(base, name)
+			if info, err := os.Stat(path); err == nil && !info.IsDir() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func repoStats(root string, cfg model.ScanConfig, results []engineResult) (int, int) {
+	if root != "" {
+		_, stats, err := fileutil.Walk(root, fileutil.Options{
+			Excludes: cfg.Excludes, MaxFileBytes: cfg.MaxFileBytes, IncludeTests: cfg.IncludeTests,
+		})
+		if err == nil && stats.FilesScanned > 0 {
+			return stats.FilesScanned, stats.LinesScanned
+		}
+	}
+	files, lines := 0, 0
+	for _, r := range results {
+		if r.stats.FilesScanned > files {
+			files = r.stats.FilesScanned
+		}
+		if r.stats.LinesScanned > lines {
+			lines = r.stats.LinesScanned
+		}
+	}
+	return files, lines
+}
+
+func buildSummary(findings []model.Finding, files, lines int, engines, skipped, toolsUsed, warnings []string, durationMS int64) model.Summary {
+	s := model.Summary{
+		Total:            len(findings),
+		BySeverity:       map[string]int{},
+		ByStatus:         map[string]int{},
+		ByEngine:         map[string]int{},
+		FilesScanned:     files,
+		LinesScanned:     lines,
+		DurationMS:       durationMS,
+		EnginesRun:       engines,
+		EnginesSkipped:   skipped,
+		ToolIntegrations: toolsUsed,
+		Errors:           warnings,
+	}
+	for _, f := range findings {
+		s.BySeverity[f.Severity]++
+		s.ByStatus[f.Status]++
+		s.ByEngine[f.Engine]++
+		if f.Status != model.StatusFixed && f.Status != model.StatusRejected {
+			s.Open++
+		}
+		if f.Status == model.StatusConfirmed {
+			s.Confirmed++
+		}
+	}
+	s.RiskScore = s.ComputeRiskScore()
+	return s
+}

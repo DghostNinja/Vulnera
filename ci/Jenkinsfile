@@ -1,0 +1,18 @@
+pipeline {
+  agent { docker { image 'golang:1.24-bookworm' } }
+  options { timeout(time: 30, unit: 'MINUTES') }
+  stages {
+    stage('Build Vulnera') {
+      steps { sh 'go build -o vulnera ./cmd/vulnera' }
+    }
+    stage('Scan') {
+      steps {
+        sh './vulnera scan . --format sarif --out vulnera.sarif || true'
+        archiveArtifacts artifacts: 'vulnera.sarif', allowEmptyArchive: true
+      }
+    }
+    stage('Security Gate') {
+      steps { sh './vulnera scan . --fail-on high' }
+    }
+  }
+}

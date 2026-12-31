@@ -1,0 +1,7 @@
+{
+  "name": "safe_negative_js",
+  "suite": "safe_negative_js",
+  "safe": true,
+  "expect_zero": true,
+  "findings": []
+}

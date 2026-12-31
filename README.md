@@ -1,145 +1,179 @@
-# Vulnera - Automated DAST Scanner for CI/CD Pipelines
+# Vulnera
 
-![Vulnra Banner](assets/vulnera.jpg)
+Vulnera is an application security tool you run on your own computer. Point it at an application and it looks for security problems in the code, the libraries it uses, the infrastructure files around it, and (optionally) the live website or API. It explains each problem, how to fix it, and helps you stay organised while you fix them.
 
+Everything runs locally. Your source code never leaves your machine unless you, as admin, turn on an external AI provider and approve data sharing.
 
-## 🚀 Introduction
-**Vulnera** is a lightweight yet powerful **Dynamic Application Security Testing (DAST)** tool designed for **startups and DevSecOps teams**. It seamlessly integrates into **CI/CD pipelines**, allowing automated security scanning of web applications to detect vulnerabilities before deployment.
+New to security tooling? That is fine. This page walks through everything you need to start using Vulnera. For a longer step-by-step guide with screenshots (installing, creating users, getting an AI key, enabling AI review), see the [illustrated user guide](doc/docs.md).
 
-🔍 **Key Features:**
-- **Automated web application security scanning** using [Wapiti](http://wapiti.sourceforge.net/)
-- **CI/CD integration** for continuous security monitoring
-- **Multi-target scanning** from a list of URLs
-- **Real-time vulnerability reports** sent directly to Telegram
-- **Docker support** for easy deployment across environments
-- **GitHub Actions support** for scheduled and on-push scans
+![Overview](doc/img/02-overview.png)
 
-## 📦 Installation & Setup
-You can run **Vulnera** on your local machine, in a CI/CD pipeline, or within a Docker container.
+## What you get
 
-### **1️⃣ Cloning the Repository**
-```sh
-# Clone the repository
-git clone https://github.com/DghostNinja/Vulnera.git
-cd Vulnera 
-```
+- **Code scanning (SAST)**: finds risky code patterns in Python, JavaScript/TypeScript, PHP, Java, Go, Ruby and C#, such as SQL injection, command injection, XSS, path traversal, weak auth, hardcoded secrets and more.
+- **Secrets**: finds passwords, API keys and tokens accidentally written in code. Values are never shown or stored in plain text.
+- **Dependencies (SCA)**: checks library versions against vulnerability databases (OSV, NVD, CISA KEV), flags typosquatting and end-of-life frameworks.
+- **Infrastructure as code (IaC)**: reviews Dockerfiles, Docker Compose, Kubernetes, Terraform and GitHub Actions files.
+- **Web and API testing (DAST / API security)**: checks a URL you own or a host you are allowed to test, safe and non-destructive. API checks can read an OpenAPI spec and look for auth and access control issues.
+- **Verification**: each finding is re-checked and labelled. Only real evidence makes a finding "Confirmed".
+- **Threat modelling**: builds a threat model (STRIDE) for each project from the code, with a graph of assets, entry points, data stores and controls.
+- **AI (optional)**: connect Ollama, a local model server, or an external API such as OpenCode Go with DeepSeek. AI can review findings for false positives and draft investigation notes. It can only downgrade a finding to Rejected, never confirm one. All requests are redacted first and logged.
+- **Reports and CI**: export JSON, SARIF, CSV, Markdown, HTML, XML or PDF, and use the CLI in pipelines.
+- **Dashboard**: a web interface with projects, scans, findings, filters, bulk actions, threat models, AI chat, audit log and settings.
 
-### **2️⃣ Install Dependencies (For Manual Execution)**
-Ensure you have Python and Wapiti installed.
-```sh
-# Install Python dependencies
-pip install -r requirements.txt
+## Install and start
 
-# Install Wapiti (Debian/Ubuntu)
-sudo apt update && sudo apt install -y wapiti
-```
+You need one of: Docker, or Go 1.24 or newer.
 
-## 🚀 Running Vulnera 
-### **Single Target Scan (Manual Execution)**
-```sh
-python scan.py
-```
+### Option A: Docker, small core image (easiest)
 
-### **Multi-Target Scan**
-Add multiple URLs to `targets.txt` (one per line) and run:
-```sh
-python scan.py targets.txt
-```
+This image (about 97 MB) contains Vulnera with its built-in scanning engines.
 
----
-## 🐳 Running Vulnera with Docker
-### **1️⃣ Build the Docker Image**
-```sh
-docker build -t vulnera .
-```
+    docker build -t vulnera:latest .
+    docker run -d --name vulnera -p 127.0.0.1:8080:8080 \
+      -v vulnera-data:/data -e VULNERA_ADMIN_PASSWORD=change-me \
+      vulnera:latest
 
-### **2️⃣ Run a Single Target Scan**
-```sh
-docker run --rm \
-  -e TELEGRAM_TOKEN="your_telegram_bot_token" \
-  -e TELEGRAM_CHAT_ID="your_chat_id" \
-  vulnera 
-```
+Or with Compose:
 
-### **3️⃣ Run a Multi-Target Scan**
-```sh
-docker run --rm \
-  -v "$(pwd)/targets.txt:/app/targets.txt" \
-  -e TELEGRAM_TOKEN="your_telegram_bot_token" \
-  -e TELEGRAM_CHAT_ID="your_chat_id" \
-  vulnera 
-```
+    docker compose up -d vulnera
 
----
-## 🛠️ CI/CD Integration with GitHub Actions
-Vulnera can be integrated into a **GitHub Actions workflow** to automate security testing on every push.
+### Option B: Docker with extra free scanners included
 
-### **Add the following to `.github/workflows/main.yml`**
-```yaml
-name: DAST Security Scan
+This image (about 1.1 GB) also bundles semgrep, gitleaks, trivy, checkov and osv-scanner, and turns them on automatically.
 
-on:
-  push:
-    branches:
-      - main
-  schedule:
-    - cron: "0 0 * * *"  # Runs daily at midnight
+    docker build -t vulnera:tools -f Dockerfile.tools .
+    docker run -d --name vulnera -p 127.0.0.1:8080:8080 \
+      -v vulnera-data:/data -e VULNERA_ADMIN_PASSWORD=change-me \
+      vulnera:tools
 
-jobs:
-  dast_scan:
-    runs-on: ubuntu-latest
+Trivy downloads its vulnerability database on the first scan that uses it, which needs internet.
 
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+### Option C: Run from source
 
-      - name: Cache Wapiti
-        id: cache-wapiti
-        uses: actions/cache@v4
-        with:
-          path: /usr/bin/wapiti
-          key: wapiti-cache-v1
-          restore-keys: wapiti-cache-
+    go build -o vulnera ./cmd/vulnera
+    VULNERA_ADMIN_PASSWORD=change-me ./vulnera serve --addr 127.0.0.1:8080
 
-      - name: Install Wapiti (if not cached)
-        if: steps.cache-wapiti.outputs.cache-hit != 'true'
-        run: |
-          sudo apt update
-          sudo apt install -y wapiti
+### Open the dashboard
 
-      - name: Install Python Dependencies
-        run: pip install requests
+Go to http://127.0.0.1:8080 and sign in as user `admin` with the password you passed in `VULNERA_ADMIN_PASSWORD`. If you did not set a password, Vulnera prints a random one once in the terminal on first start.
 
-      - name: Run Wapiti Scan and Send Report
-        env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python scan.py
-```
+Data is stored in `/data` in Docker, or `~/.vulnera` when running the binary. Change that with `VULNERA_DATA_DIR`. Back up that folder to keep your findings and keys.
 
----
-## 📬 Telegram Alerts
-Vulnera sends scan reports **directly to Telegram** for real-time monitoring.
+## Your first scan in five minutes
 
-🔹 **Create a Telegram Bot** using [BotFather](https://t.me/BotFather).  
-🔹 **Get your Chat ID** from [IDBot](https://t.me/myidbot).  
-🔹 Set up **GitHub Secrets** for:
-  - `TELEGRAM_TOKEN`
-  - `TELEGRAM_CHAT_ID`
+1. **Add your code.** Open **Projects**. Pick how you want to add the codebase:
+   - **Local folder**: type the full path of a folder on the machine running Vulnera.
+   - **Git repository**: paste a public or private repository URL (plus a token for private repos).
+   - **Upload archive**: upload a `.zip` or `.tar.gz` of the project. Handy when the repo is private or the code lives on another machine.
+2. **Run a scan.** Open **New scan**, choose the project, keep the scan types you want (SAST, SCA, Secrets, Infrastructure for source code), then click to start. Progress is shown live and you can cancel it.
+3. **Read the results.** Go to **Vulnerabilities** or a specific page such as **SAST**. Use the tabs (Confirmed, High confidence, Potential, Needs investigation, Rejected, Fixed) and click any row to see details.
+4. **Fix it.** Each finding shows the file and line, the risky code, why it matters, and a suggested fix with an example. You can change status, assign it to someone, leave comments and ask for an AI review.
 
----
-## 📜 License
-This project is licensed under the **MIT License**.
+## What the finding statuses mean
 
----
-## 🎯 Future Enhancements
-- 📌 **Advanced reporting** (PDF, JSON, CSV)
-- 📌 **Webhook support** for alerting integrations
-- 📌 **AI-based risk classification**
+- **Confirmed**: Vulnera re-checked it and found solid evidence it is real.
+- **High confidence**: strong evidence, worth fixing.
+- **Potential**: a pattern match that needs a human look.
+- **Needs investigation**: depends on how your app really works.
+- **Rejected**: false positive or a duplicate of another finding, with a recorded reason.
+- **Fixed**: you marked it as fixed.
 
-Contributions are welcome! 🚀 **PRs & Issues** are encouraged.
+Only deterministic evidence ever makes something Confirmed. AI cannot do that.
 
----
-## ✨ Author
-Developed by **iPsalmy** (@DghostNinja) for **startups & security-conscious developers**. 🛡️
+## Optional: turn on AI
 
+AI is off by default. You need three things: a provider, a key, and two privacy switches.
+
+Quick version for OpenCode Go with DeepSeek:
+
+1. Sign in at opencode.ai, create an API key in the Go console, copy it.
+2. In Vulnera open **Settings**.
+3. Under **AI providers**, click **Add provider**:
+   - Name: `opencode-go`
+   - Type: `External OpenAI compatible`
+   - Base URL: `https://opencode.ai/inference/go/openai/v1`
+   - Model: `deepseek-v4.1-flash`, Fast model: `deepseek-v4.1-flash-fast`
+   - Extra headers (JSON): `{"x-opencode-session":"vulnera-scanner"}`
+   - Tick **External provider**
+4. Turn on **Enable external providers** and **Approve data sharing** (both required, and Vulnera asks you to confirm).
+5. Scroll to **BYOK keys**, click **Add key**, choose provider `opencode-go`, owner `workspace`, paste the key. After saving, only the last 4 characters are shown.
+6. Tick **Enable AI investigation and triage** when creating a scan (or pass `--ai` to the CLI), or click **Request AI review** on any finding.
+
+What AI does during a scan:
+
+- Reads redacted snippets around findings and writes investigation notes. It cannot confirm findings.
+- Reviews low-confidence and external tool findings for false positives. If it is strongly sure (75% or more) that a finding is a false positive, the finding is set to Rejected with the model's reason saved as evidence.
+- Every request is redacted, checked again for leaked secrets, and logged under **AI analysis**.
+
+No budget? Use Ollama with a local model instead: run `ollama serve`, pull a model, add a provider of type `Ollama` at `http://127.0.0.1:11434`, and no key or external sharing is needed.
+
+## Using the command line
+
+The same engine is available without the dashboard.
+
+    ./vulnera scan ./my-project                          # scan a folder
+    ./vulnera scan ./my-project --type sast,secrets      # pick scan types
+    ./vulnera scan ./my-project --ai --tools             # with AI and external tools
+    ./vulnera scan ./my-project --format json --out result.json
+    ./vulnera scan --type dast --target https://staging.example.com --max-req 200
+    ./vulnera import --zip app.zip --name my-app         # import an archive
+    ./vulnera import --git https://github.com/org/repo.git --name my-app --token-env GITHUB_TOKEN
+    ./vulnera threatmodel --project my-app               # build the threat model
+    ./vulnera gate --scan latest --fail-on high         # fail CI on high or worse
+    ./vulnera report --format sarif --kind tech --scan latest --out results.sarif
+    ./vulnera benchmark                                  # run the test suite
+    ./vulnera intel sync                                 # update vulnerability data
+
+Exit codes for automation: 0 means pass, 1 means the gate failed, 2 means an error happened.
+
+Use `./vulnera <command> --help` for every flag.
+
+## Keeping track of findings
+
+- **Filters**: filter by project, severity, status, engine, or search text. Filters stay in the URL so you can bookmark or share them.
+- **Bulk actions**: tick several rows, then set a status or assign an owner for all of them at once.
+- **Project context**: the bar at the top shows which project you are working in. On Overview you can scope the whole page to one project using the Project selector.
+- **Threat modelling**: open **Threat modelling** (after Threat intel) or click **Threat model** on a project to see the system graph, threats by STRIDE category, controls and gaps.
+- **Reports**: open **Reports** to generate a clean summary for managers or a technical report for engineers.
+
+## Docker images
+
+| Image | Size | What is inside |
+| --- | --- | --- |
+| `vulnera:latest` | about 97 MB | Vulnera with built-in engines |
+| `vulnera:tools` | about 1.1 GB | The same plus semgrep, gitleaks, trivy, checkov, osv-scanner |
+
+Use one service at a time on a data volume. The tools image targets linux/amd64. ZAP is not bundled: the zap-cli adapter works when `zap-cli` is on PATH and a ZAP daemon is running.
+
+## Privacy and safety
+
+- Source code stays local unless an admin turns on external providers and approves data sharing.
+- Prompts sent to AI are redacted, then scanned again for escaped secrets. If anything slips through, the call is stopped.
+- Provider keys are encrypted at rest with AES-256-GCM. The API only returns metadata and the last 4 characters.
+- Passwords use PBKDF2-HMAC-SHA256 (210,000 rounds). Sessions use HttpOnly cookies. Actions that change data need the `X-Vulnera-Request: 1` header.
+- Vulnera never edits your code on its own. Patches need explicit approval, and risky actions ask for confirmation first.
+
+## If something goes wrong
+
+- **"AI unavailable"**: no usable provider. Add a provider and its key in Settings, then turn on both external switches for external providers.
+- **External provider blocked**: both "Enable external providers" and "Approve data sharing" must be on.
+- **Forgot the admin password**: if this is a fresh install with no admin yet, start again with `VULNERA_ADMIN_PASSWORD`. Otherwise ask another admin to create a new admin account.
+- **Port already in use**: start with another address, for example `--addr 127.0.0.1:8081`.
+- **Trivy slow on first run**: it is downloading its vulnerability database.
+
+## Known limits
+
+- Code scanning uses heuristic parsing rather than full compiler analysis, so always review findings. Accuracy claims only cover the included benchmark fixtures, not every real codebase.
+- Web scanning probes are safe, non-destructive checks. Vulnera does not try to exploit anything.
+- Threat model controls are observations from the code, not proof that a control is complete.
+- The PDF writer is minimal.
+
+## For developers
+
+    go build ./...
+    go vet ./...
+    go test -count=1 ./...
+    ./vulnera benchmark
+
+The codebase is Go with only two outside dependencies (`mattn/go-sqlite3` and `yaml.v3`). The dashboard is plain embedded JavaScript and CSS with no build step. Specification and design documents are in `PROJECT_SPEC.md`, `DESIGN.md`, `DECISIONS.md` and `PHASE_C_QA.md`.

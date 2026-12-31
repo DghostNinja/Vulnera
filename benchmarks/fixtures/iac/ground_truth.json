@@ -1,0 +1,233 @@
+{
+  "name": "iac",
+  "suite": "iac",
+  "safe": false,
+  "expect_zero": false,
+  "findings": [
+    {
+      "id": "iac-gha-write-all",
+      "engine": "iac",
+      "rule": "IAC-GHA-WRITE-ALL",
+      "category": "github_actions",
+      "file": ".github/workflows/ci.yml",
+      "line": 3,
+      "severity": "high"
+    },
+    {
+      "id": "iac-gha-unpinned",
+      "engine": "iac",
+      "rule": "IAC-GHA-UNPINNED",
+      "category": "github_actions",
+      "file": ".github/workflows/ci.yml",
+      "line": 8,
+      "severity": "medium"
+    },
+    {
+      "id": "iac-gha-injection",
+      "engine": "iac",
+      "rule": "IAC-GHA-INJECTION",
+      "category": "github_actions",
+      "file": ".github/workflows/ci.yml",
+      "line": 9,
+      "severity": "high"
+    },
+    {
+      "id": "iac-df-latest",
+      "engine": "iac",
+      "rule": "IAC-DF-LATEST",
+      "category": "dockerfile",
+      "file": "Dockerfile",
+      "line": 1,
+      "severity": "medium"
+    },
+    {
+      "id": "iac-df-healthcheck",
+      "engine": "iac",
+      "rule": "IAC-DF-HEALTHCHECK",
+      "category": "dockerfile",
+      "file": "Dockerfile",
+      "line": 1,
+      "severity": "info"
+    },
+    {
+      "id": "iac-df-root",
+      "engine": "iac",
+      "rule": "IAC-DF-ROOT",
+      "category": "dockerfile",
+      "file": "Dockerfile",
+      "line": 1,
+      "severity": "high"
+    },
+    {
+      "id": "iac-df-secret-env",
+      "engine": "iac",
+      "rule": "IAC-DF-SECRET-ENV",
+      "category": "dockerfile",
+      "file": "Dockerfile",
+      "line": 2,
+      "severity": "high"
+    },
+    {
+      "id": "iac-df-curl-sh",
+      "engine": "iac",
+      "rule": "IAC-DF-CURL-SH",
+      "category": "dockerfile",
+      "file": "Dockerfile",
+      "line": 3,
+      "severity": "high"
+    },
+    {
+      "id": "iac-df-copy-sensitive",
+      "engine": "iac",
+      "rule": "IAC-DF-COPY-SENSITIVE",
+      "category": "dockerfile",
+      "file": "Dockerfile",
+      "line": 4,
+      "severity": "high"
+    },
+    {
+      "id": "iac-k8s-sa-automount",
+      "engine": "iac",
+      "rule": "IAC-K8S-SA-AUTOMOUNT",
+      "category": "kubernetes",
+      "file": "deployment.yaml",
+      "line": 1,
+      "severity": "medium"
+    },
+    {
+      "id": "iac-k8s-hostnet",
+      "engine": "iac",
+      "rule": "IAC-K8S-HOSTNET",
+      "category": "kubernetes",
+      "file": "deployment.yaml",
+      "line": 8,
+      "severity": "high"
+    },
+    {
+      "id": "iac-k8s-noroot",
+      "engine": "iac",
+      "rule": "IAC-K8S-NOROOT",
+      "category": "kubernetes",
+      "file": "deployment.yaml",
+      "line": 9,
+      "severity": "high"
+    },
+    {
+      "id": "iac-k8s-latest",
+      "engine": "iac",
+      "rule": "IAC-K8S-LATEST",
+      "category": "kubernetes",
+      "file": "deployment.yaml",
+      "line": 11,
+      "severity": "medium"
+    },
+    {
+      "id": "iac-k8s-privileged",
+      "engine": "iac",
+      "rule": "IAC-K8S-PRIVILEGED",
+      "category": "kubernetes",
+      "file": "deployment.yaml",
+      "line": 13,
+      "severity": "critical"
+    },
+    {
+      "id": "iac-k8s-allow-esc",
+      "engine": "iac",
+      "rule": "IAC-K8S-ALLOW-ESC",
+      "category": "kubernetes",
+      "file": "deployment.yaml",
+      "line": 14,
+      "severity": "high"
+    },
+    {
+      "id": "iac-k8s-hostpath",
+      "engine": "iac",
+      "rule": "IAC-K8S-HOSTPATH",
+      "category": "kubernetes",
+      "file": "deployment.yaml",
+      "line": 20,
+      "severity": "high"
+    },
+    {
+      "id": "iac-compose-privileged",
+      "engine": "iac",
+      "rule": "IAC-COMPOSE-PRIVILEGED",
+      "category": "docker_compose",
+      "file": "docker-compose.yml",
+      "line": 4,
+      "severity": "critical"
+    },
+    {
+      "id": "iac-compose-host-net",
+      "engine": "iac",
+      "rule": "IAC-COMPOSE-HOST-NET",
+      "category": "docker_compose",
+      "file": "docker-compose.yml",
+      "line": 5,
+      "severity": "high"
+    },
+    {
+      "id": "iac-compose-docker-sock",
+      "engine": "iac",
+      "rule": "IAC-COMPOSE-DOCKER-SOCK",
+      "category": "docker_compose",
+      "file": "docker-compose.yml",
+      "line": 7,
+      "severity": "critical"
+    },
+    {
+      "id": "iac-compose-password",
+      "engine": "iac",
+      "rule": "IAC-COMPOSE-PASSWORD",
+      "category": "docker_compose",
+      "file": "docker-compose.yml",
+      "line": 9,
+      "severity": "high"
+    },
+    {
+      "id": "iac-tf-public-s3",
+      "engine": "iac",
+      "rule": "IAC-TF-PUBLIC-S3",
+      "category": "terraform",
+      "file": "main.tf",
+      "line": 3,
+      "severity": "high"
+    },
+    {
+      "id": "iac-tf-open-ingress",
+      "engine": "iac",
+      "rule": "IAC-TF-OPEN-INGRESS",
+      "category": "terraform",
+      "file": "main.tf",
+      "line": 11,
+      "severity": "high"
+    },
+    {
+      "id": "iac-tf-wildcard-iam",
+      "engine": "iac",
+      "rule": "IAC-TF-WILDCARD-IAM",
+      "category": "terraform",
+      "file": "main.tf",
+      "line": 22,
+      "severity": "critical"
+    },
+    {
+      "id": "iac-tf-unencrypted",
+      "engine": "iac",
+      "rule": "IAC-TF-UNENCRYPTED",
+      "category": "terraform",
+      "file": "main.tf",
+      "line": 31,
+      "severity": "high"
+    },
+    {
+      "id": "iac-tf-hardcoded",
+      "engine": "iac",
+      "rule": "IAC-TF-HARDCODED",
+      "category": "terraform",
+      "file": "main.tf",
+      "line": 32,
+      "severity": "high"
+    }
+  ]
+}

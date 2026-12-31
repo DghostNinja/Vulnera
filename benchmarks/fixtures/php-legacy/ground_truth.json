@@ -1,0 +1,53 @@
+{
+  "name": "php-legacy",
+  "suite": "php-legacy",
+  "safe": false,
+  "expect_zero": false,
+  "findings": [
+    {
+      "id": "sast-sqli",
+      "engine": "sast",
+      "rule": "SAST-SQLI",
+      "category": "sql_injection",
+      "file": "index.php",
+      "line": 3,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-xss",
+      "engine": "sast",
+      "rule": "SAST-XSS",
+      "category": "xss",
+      "file": "index.php",
+      "line": 4,
+      "severity": "high"
+    },
+    {
+      "id": "sast-cmdi",
+      "engine": "sast",
+      "rule": "SAST-CMDI",
+      "category": "command_injection",
+      "file": "index.php",
+      "line": 6,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-lfi",
+      "engine": "sast",
+      "rule": "SAST-LFI",
+      "category": "lfi",
+      "file": "index.php",
+      "line": 8,
+      "severity": "high"
+    },
+    {
+      "id": "sast-ssrf",
+      "engine": "sast",
+      "rule": "SAST-SSRF",
+      "category": "ssrf",
+      "file": "index.php",
+      "line": 10,
+      "severity": "high"
+    }
+  ]
+}

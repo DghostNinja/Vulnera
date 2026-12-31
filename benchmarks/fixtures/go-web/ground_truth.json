@@ -1,0 +1,44 @@
+{
+  "name": "go-web",
+  "suite": "go-web",
+  "safe": false,
+  "expect_zero": false,
+  "findings": [
+    {
+      "id": "sast-sqli",
+      "engine": "sast",
+      "rule": "SAST-SQLI",
+      "category": "sql_injection",
+      "file": "main.go",
+      "line": 15,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-cmdi",
+      "engine": "sast",
+      "rule": "SAST-CMDI",
+      "category": "command_injection",
+      "file": "main.go",
+      "line": 22,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-ssrf",
+      "engine": "sast",
+      "rule": "SAST-SSRF",
+      "category": "ssrf",
+      "file": "main.go",
+      "line": 29,
+      "severity": "high"
+    },
+    {
+      "id": "sast-path",
+      "engine": "sast",
+      "rule": "SAST-PATH",
+      "category": "path_traversal",
+      "file": "main.go",
+      "line": 40,
+      "severity": "high"
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "name": "js-express",
+  "suite": "js-express",
+  "safe": false,
+  "expect_zero": false,
+  "findings": [
+    {
+      "id": "sec-github-token",
+      "engine": "secrets",
+      "rule": "SEC-GITHUB-TOKEN",
+      "category": "hardcoded_secret",
+      "file": "config.js",
+      "line": 1,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-sqli",
+      "engine": "sast",
+      "rule": "SAST-SQLI",
+      "category": "sql_injection",
+      "file": "app.js",
+      "line": 9,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-xss",
+      "engine": "sast",
+      "rule": "SAST-XSS",
+      "category": "xss",
+      "file": "app.js",
+      "line": 16,
+      "severity": "high"
+    },
+    {
+      "id": "sast-redirect",
+      "engine": "sast",
+      "rule": "SAST-REDIRECT",
+      "category": "open_redirect",
+      "file": "app.js",
+      "line": 25,
+      "severity": "medium"
+    },
+    {
+      "id": "sast-ssrf",
+      "engine": "sast",
+      "rule": "SAST-SSRF",
+      "category": "ssrf",
+      "file": "app.js",
+      "line": 30,
+      "severity": "high"
+    },
+    {
+      "id": "sast-mass-assign",
+      "engine": "sast",
+      "rule": "SAST-MASS-ASSIGN",
+      "category": "mass_assignment",
+      "file": "app.js",
+      "line": 35,
+      "severity": "high"
+    },
+    {
+      "id": "sast-prototype",
+      "engine": "sast",
+      "rule": "SAST-PROTOTYPE",
+      "category": "prototype_pollution",
+      "file": "app.js",
+      "line": 41,
+      "severity": "high"
+    },
+    {
+      "id": "sast-jwt",
+      "engine": "sast",
+      "rule": "SAST-JWT",
+      "category": "insecure_jwt",
+      "file": "app.js",
+      "line": 46,
+      "severity": "critical"
+    }
+  ]
+}

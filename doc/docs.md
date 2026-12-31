@@ -1,0 +1,248 @@
+# Vulnera user guide
+
+Vulnera is an application security platform you run yourself. It scans source code, dependencies, infrastructure files, web targets and APIs, verifies what it finds, explains how to fix it, and lets an AI model you choose help with investigation and false-positive review.
+
+This guide covers the everyday tasks: signing in, creating users, adding code, running scans, enabling AI, and reading results. Every screenshot is from the running product.
+
+## 1. Start Vulnera
+
+Pick one of these.
+
+**Docker, lightweight core image (about 97 MB):**
+
+    docker build -t vulnera:latest .
+    docker run -d --name vulnera -p 127.0.0.1:8080:8080 \
+      -v vulnera-data:/data -e VULNERA_ADMIN_PASSWORD=change-me \
+      vulnera:latest
+
+**Docker with external scanners bundled (semgrep, gitleaks, trivy, checkov, osv-scanner):**
+
+    docker build -t vulnera:tools -f Dockerfile.tools .
+    docker run -d --name vulnera -p 127.0.0.1:8080:8080 \
+      -v vulnera-data:/data -e VULNERA_ADMIN_PASSWORD=change-me \
+      vulnera:tools
+
+**Docker Compose:**
+
+    docker compose up -d vulnera                 # core on http://127.0.0.1:8080
+    docker compose --profile tools up -d vulnera-tools   # tools on http://127.0.0.1:8081
+
+Use either `vulnera` or `vulnera-tools`, not both on the same data volume at once.
+
+**From source (Go 1.24):**
+
+    go build -o vulnera ./cmd/vulnera
+    VULNERA_ADMIN_PASSWORD=change-me ./vulnera serve --addr 127.0.0.1:8080
+
+Open the URL in a browser. Data is stored in `~/.vulnera` by default, or `/data` in Docker, or wherever `VULNERA_DATA_DIR` points.
+
+## 2. Sign in
+
+![Login page](img/01-login.png)
+
+The first time the server starts it creates an `admin` account.
+
+- If you started it with `VULNERA_ADMIN_PASSWORD`, use that password.
+- If you did not set it, a random password is printed once in the server console on first start.
+
+After signing in you land on the Overview page.
+
+![Overview](img/02-overview.png)
+
+Use the **Project** selector at the top of Overview to scope every number and chart to one project. Choose "All projects" to go back to the global view.
+
+## 3. Create users and roles
+
+Go to **Settings** and scroll to **Users**. Administrators and analysts can work with projects; only administrators can manage users, keys and settings.
+
+![Users](img/06-users.png)
+
+To add a person:
+
+1. Open **Users** in the sidebar (or the Users section in Settings).
+2. Enter a username, a password of at least 8 characters, and pick a role.
+3. Click **Create user**.
+
+Roles in plain terms:
+
+- **admin** sees every project and can change settings, AI providers, keys, users, and approve or apply patches.
+- **analyst** can create projects and scans, triage findings, comment, and run AI review on findings.
+- **viewer** can only read.
+
+A non-admin user only sees projects they are a member of. To give access, an admin adds the user as a project member (`POST /api/projects/<project-id>/members` with `{"user_id":"usr_..."}`).
+
+## 4. Add a codebase
+
+Open **Projects**. There are three ways to add code.
+
+![Projects and import options](img/03-projects-import.png)
+
+**A. Folder already on this machine**
+
+Choose **Local path**, give the project a name and the absolute folder path, then **Create project**.
+
+**B. Git repository, public or private**
+
+Choose **Git repository**, paste the repository URL, optionally a branch, and for private repositories paste a personal access token (GitHub: Settings, Developer settings, Personal access tokens, fine-grained or classic with read access to the repo; GitLab uses a Project or Personal access token with `read_repository`).
+
+Click **Clone and import**. The token is sent to git through a temporary askpass helper (it never appears in the URL or process list), stored encrypted in Vulnera's key manager, and never displayed again. Later use **Sync repository** on the project page to pull the latest code.
+
+**C. Zip or tar.gz archive**
+
+Choose **Upload archive**, pick the file (zip or tar.gz, up to 256 MB), and click **Upload and import**. A single top-level folder such as `repo-main/` is removed automatically. Unsafe entries (path traversal, symlinks) are blocked. **Replace archive** on the project page swaps in new code later.
+
+You can also import from the CLI:
+
+    ./vulnera import --zip app.zip --name my-app
+    ./vulnera import --git https://github.com/org/private-repo.git --name my-app --token-env GITHUB_TOKEN
+    ./vulnera import --git https://github.com/org/private-repo.git --name my-app --username me --token-env GIT_TOKEN
+
+## 5. Run a scan
+
+Open **New scan**, pick the project, choose scan types, and run it.
+
+- **SAST**, **SCA**, **Secrets**, **Infrastructure** work on source code.
+- **DAST** and **API security** need a target URL (and an OpenAPI file for API checks).
+- Tick **Use installed external tools** to run semgrep, gitleaks, trivy, checkov, osv-scanner or zap-cli when they are on PATH (the tools Docker image has them).
+- Tick **Enable AI investigation and triage** to let the configured AI model generate investigation hypotheses and review low-confidence findings for false positives.
+
+Scan progress is live on the scan page, and you can cancel at any time (it asks for confirmation first). Scans also run from the CLI:
+
+    ./vulnera scan ./my-project
+    ./vulnera scan ./my-project --type sast,secrets
+    ./vulnera scan ./my-project --ai --tools
+    ./vulnera gate --scan latest --fail-on high
+
+![Scan history](img/09-scan-history.png)
+
+## 6. Enable AI (optional, bring your own key)
+
+Vulnera ships with AI off for external services and never sends code anywhere without permission. You only need three things: a provider block, a key, and the two privacy switches.
+
+### 6a. Get a key (OpenCode Go example)
+
+Vulnera works with any OpenAI-compatible endpoint, Ollama, or OpenCode Go.
+
+For OpenCode Go with DeepSeek:
+
+1. Sign in at https://opencode.ai and open the Console (the Go section, https://opencode.ai/v2/docs/console/go/).
+2. Create an API key and copy it. You will not see the full key again.
+3. Note the base URL: `https://opencode.ai/inference/go/openai/v1`
+4. OpenCode Go requires a session header on each request. Vulnera supports extra headers per provider; use `x-opencode-session` with any short value, for example `vulnera-scanner`.
+5. Models used here: `deepseek-v4.1-flash` (main) and `deepseek-v4.1-flash-fast` (fast tasks).
+
+Using Ollama instead? Run `ollama serve` and pull a model such as `qwen2.5-coder:7b`; leave the base URL as `http://127.0.0.1:11434` and no key is needed.
+
+### 6b. Add the provider in the dashboard
+
+Go to **Settings**, section **AI providers**.
+
+![Settings and AI providers](img/05-settings.png)
+
+1. Click **Add provider**.
+2. Name: `opencode-go`
+3. Type: `External OpenAI compatible`
+4. Base URL: `https://opencode.ai/inference/go/openai/v1`
+5. Model: `deepseek-v4.1-flash`; Fast model: `deepseek-v4.1-flash-fast`
+6. Extra headers (JSON): `{"x-opencode-session":"vulnera-scanner"}`
+7. Tick **External provider**.
+8. Turn on **Enable external providers** and **Approve data sharing**. Because these allow data to leave the machine, Vulnera asks you to confirm in a dialog.
+9. Click **Save AI settings**.
+
+Then scroll to **BYOK keys** and click **Add key**: provider `opencode-go`, owner `workspace`, paste the API key. Keys are write-only in the interface: after saving you only see the last four characters.
+
+![BYOK keys](img/05b-settings-keys.png)
+
+You can test the provider with **Test** on the key row, or from the CLI with `./vulnera ai test`. The same settings can be applied with the API:
+
+    curl -X POST http://127.0.0.1:8080/api/keys \
+      -H 'X-Vulnera-Request: 1' -H 'Content-Type: application/json' \
+      -b cookies.txt -d '{"owner":"workspace","provider":"opencode-go","label":"OpenCode Go","value":"YOUR_KEY"}'
+
+### 6c. What AI does during a scan
+
+When **Enable AI investigation and triage** is ticked (or `--ai` on the CLI):
+
+1. **Investigation**: the model reads redacted snippets around findings and records hypotheses and missing evidence. It never confirms a finding.
+2. **False-positive triage**: for low-confidence findings (and findings from external tools and DAST), the model is asked for a JSON verdict using only the supplied evidence: `true_positive`, `false_positive`, or `uncertain`.
+   - `false_positive` with at least 75% confidence downgrades the finding to **Rejected**, with the model's reason stored as evidence and in the verification checks.
+   - `true_positive` is recorded as supporting evidence but does **not** confirm the finding. Only deterministic evidence confirms a finding.
+   - `uncertain` leaves the status alone.
+3. **Duplicate suppression** runs before AI and always: when an external tool and a built-in engine report the same issue at the same place, the duplicate is marked rejected with a note.
+
+Every AI request is redacted first and scanned again after redaction; if a secret pattern survives, the call is aborted. Every call is listed under **AI analysis** with provider, model, task, tokens and any error.
+
+![AI analysis and audit](img/10-ai-analysis.png)
+
+**One finding at a time**: open any finding and click **Request AI review** in the Actions panel. You get the verdict back in a few seconds and the timeline records it.
+
+## 7. Work with findings
+
+Open **Vulnerabilities** (or a single engine page like SAST). With a project filter the page shows a context bar with the project name.
+
+![Findings for one project](img/07-findings-project.png)
+
+- Status tabs: Confirmed, High confidence, Potential, Needs investigation, Rejected, Fixed, New in latest scan, Regressed. Counts are live.
+- Select rows with checkboxes to open the bulk bar: set a status or assign an owner.
+- Click a row for the finding detail.
+
+![Finding detail](img/08-finding-detail.png)
+
+On the detail page you see the code, source and sink, execution path, evidence, verification checks, AI triage notes, remediation guidance with a corrected example, patch preview, comments, assignment, timeline and related findings.
+
+Statuses in plain terms:
+
+- **Confirmed**: deterministic evidence proves the issue.
+- **High confidence**: strong evidence, small residual doubt.
+- **Potential**: pattern or heuristic match worth reviewing.
+- **Needs investigation**: business logic or context-dependent.
+- **Rejected**: false positive or duplicate, with a reason recorded.
+- **Fixed**: you marked it fixed.
+
+Patches are never applied automatically. **Approve patch** and **Apply patch** both ask for confirmation; applying changes files only after approval, and only admins can do it. Status changes, deletes, scan cancellation and enabling external AI also ask for confirmation.
+
+## 8. AI chat
+
+Open **AI chat** in the sidebar. Pick a provider and model, optionally attach a project, finding or scan as context, and ask a question. Replies come only from the configured provider; if no provider is reachable you get a clear error, never a made-up answer.
+
+![AI chat](img/11-ai-chat.png)
+
+## 9. Threat modelling
+
+**Threat modelling** sits right after Threat intel. Pick a project (or open the project and click **Threat model**).
+
+![Threat modelling](img/04-threat-model.png)
+
+Vulnera builds a STRIDE model from repository evidence: detected stack and frameworks, discovered routes, auth checks near each route, data stores and external integrations, and security controls found in code. You get a system graph with trust boundaries, risk summed by STRIDE category, a threat register with evidence and mitigations, observed controls, gaps and the entry point list. It regenerates automatically after server scans; use **Regenerate model** to refresh on demand.
+
+## 10. Reports, CI/CD and CLI
+
+**Reports** exports executive or technical reports as JSON, SARIF, CSV, Markdown, HTML, XML or PDF. **CI/CD** shows copy-paste workflow snippets for GitHub Actions, GitLab CI, Jenkins, Bitbucket and generic pipelines. The same gate works from the CLI with exit code 0 (pass), 1 (gate failed) or 2 (error).
+
+Common CLI commands:
+
+    vulnera scan ./project
+    vulnera scan ./project --ai --tools --format sarif --out out.sarif
+    vulnera threatmodel --project my-app
+    vulnera report --format sarif --kind tech --scan latest --out report.sarif
+    vulnera gate --scan latest --fail-on high
+    vulnera benchmark
+    vulnera intel sync
+    vulnera keys add --provider opencode-go --label my-key --key-env MY_KEY
+
+## 11. Docker notes
+
+- `vulnera:latest` is the small core image (about 97 MB). Built-in engines only.
+- `vulnera:tools` bundles semgrep, gitleaks, trivy, checkov and osv-scanner and sets `VULNERA_USE_TOOLS=true`, so scans use them automatically.
+- Trivy needs a vulnerability database. The image tries to pre-download it at build time; if that is skipped, trivy downloads it on its first scan (needs internet).
+- ZAP is not bundled. The zap-cli adapter activates when `zap-cli` is on PATH and a ZAP daemon is reachable.
+- The tools image targets linux/amd64.
+
+## 12. Troubleshooting
+
+- **"AI unavailable" or chat returns 503**: no usable provider. Add a provider in Settings, add its API key under BYOK keys, and turn on external providers plus data sharing if the provider is external.
+- **External provider blocked**: both switches must be on (`Enable external providers` and `Approve data sharing`).
+- **Old failed scan says "database is locked"**: writes are now serialized with immediate transactions and a longer busy timeout, so parallel scans no longer fail this way. Delete the old failed scan from Scan history if it still shows.
+- **Forgot admin password**: stop the server, start it again with `VULNERA_ADMIN_PASSWORD=new-password` only if the admin does not exist yet; otherwise create another admin through an existing admin account.
+- **Data and keys**: everything lives under the data directory (`vulnera.db`, `workspaces/`, `master.key`, reports). Back up that folder to keep findings and keys. `master.key` is created with mode 0600 and encrypts provider keys at rest; keep it private.
+- **Tunnel or port**: the server listens on 127.0.0.1:8080 by default. Change with `--addr` or `VULNERA_ADDR`.

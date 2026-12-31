@@ -1,0 +1,35 @@
+{
+  "name": "deps",
+  "suite": "deps",
+  "safe": false,
+  "expect_zero": false,
+  "findings": [
+    {
+      "id": "sca-vuln",
+      "engine": "sca",
+      "rule": "SCA-VULN",
+      "category": "vulnerable_dependency",
+      "file": "requirements.txt",
+      "line": 1,
+      "severity": "high"
+    },
+    {
+      "id": "sca-typosquat",
+      "engine": "sca",
+      "rule": "SCA-TYPOSQUAT",
+      "category": "typosquat",
+      "file": "requirements.txt",
+      "line": 2,
+      "severity": "high"
+    },
+    {
+      "id": "sca-eol",
+      "engine": "sca",
+      "rule": "SCA-EOL",
+      "category": "eol_framework",
+      "file": "requirements.txt",
+      "line": 3,
+      "severity": "medium"
+    }
+  ]
+}

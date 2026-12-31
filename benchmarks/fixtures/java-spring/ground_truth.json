@@ -1,0 +1,35 @@
+{
+  "name": "java-spring",
+  "suite": "java-spring",
+  "safe": false,
+  "expect_zero": false,
+  "findings": [
+    {
+      "id": "sast-sqli",
+      "engine": "sast",
+      "rule": "SAST-SQLI",
+      "category": "sql_injection",
+      "file": "UserController.java",
+      "line": 18,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-cmdi",
+      "engine": "sast",
+      "rule": "SAST-CMDI",
+      "category": "command_injection",
+      "file": "UserController.java",
+      "line": 27,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-ssrf",
+      "engine": "sast",
+      "rule": "SAST-SSRF",
+      "category": "ssrf",
+      "file": "UserController.java",
+      "line": 36,
+      "severity": "high"
+    }
+  ]
+}

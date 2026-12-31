@@ -1,0 +1,7 @@
+{
+  "name": "safe_negative",
+  "suite": "safe_negative",
+  "safe": true,
+  "expect_zero": true,
+  "findings": []
+}

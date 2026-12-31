@@ -1,0 +1,8 @@
+.tmpdata*/
+.tmpbin/
+data/
+*.db
+*.db-wal
+*.db-shm
+vulnera
+*.log

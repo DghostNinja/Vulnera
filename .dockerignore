@@ -1,0 +1,16 @@
+.git
+.github
+.tmpdata
+.tmpdata-live
+.tmpdata2
+.tmpbin
+data
+*.db
+*.db-wal
+*.db-shm
+*.log
+PROJECT_SPEC.md
+DECISIONS.md
+DESIGN.md
+PHASE_C_QA.md
+benchmarks/baseline.json

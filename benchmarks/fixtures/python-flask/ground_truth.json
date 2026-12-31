@@ -1,0 +1,125 @@
+{
+  "name": "python-flask",
+  "suite": "python-flask",
+  "safe": false,
+  "expect_zero": false,
+  "findings": [
+    {
+      "id": "sec-github-token",
+      "engine": "secrets",
+      "rule": "SEC-GITHUB-TOKEN",
+      "category": "hardcoded_secret",
+      "file": "config.py",
+      "line": 1,
+      "severity": "critical"
+    },
+    {
+      "id": "sec-aws-ak",
+      "engine": "secrets",
+      "rule": "SEC-AWS-AK",
+      "category": "hardcoded_secret",
+      "file": "config.py",
+      "line": 2,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-sqli",
+      "engine": "sast",
+      "rule": "SAST-SQLI",
+      "category": "sql_injection",
+      "file": "app.py",
+      "line": 19,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-xss",
+      "engine": "sast",
+      "rule": "SAST-XSS",
+      "category": "xss",
+      "file": "app.py",
+      "line": 27,
+      "severity": "high"
+    },
+    {
+      "id": "sast-ssrf",
+      "engine": "sast",
+      "rule": "SAST-SSRF",
+      "category": "ssrf",
+      "file": "app.py",
+      "line": 34,
+      "severity": "high"
+    },
+    {
+      "id": "sast-cmdi",
+      "engine": "sast",
+      "rule": "SAST-CMDI",
+      "category": "command_injection",
+      "file": "app.py",
+      "line": 41,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-path",
+      "engine": "sast",
+      "rule": "SAST-PATH",
+      "category": "path_traversal",
+      "file": "app.py",
+      "line": 48,
+      "severity": "high"
+    },
+    {
+      "id": "sast-idor",
+      "engine": "sast",
+      "rule": "SAST-IDOR",
+      "category": "idor",
+      "file": "app.py",
+      "line": 54,
+      "severity": "high"
+    },
+    {
+      "id": "sast-mass-assign",
+      "engine": "sast",
+      "rule": "SAST-MASS-ASSIGN",
+      "category": "mass_assignment",
+      "file": "app.py",
+      "line": 60,
+      "severity": "high"
+    },
+    {
+      "id": "sast-payment",
+      "engine": "sast",
+      "rule": "SAST-PAYMENT",
+      "category": "payment_manipulation",
+      "file": "app.py",
+      "line": 68,
+      "severity": "high"
+    },
+    {
+      "id": "sast-jwt",
+      "engine": "sast",
+      "rule": "SAST-JWT",
+      "category": "insecure_jwt",
+      "file": "app.py",
+      "line": 72,
+      "severity": "critical"
+    },
+    {
+      "id": "sast-race",
+      "engine": "sast",
+      "rule": "SAST-RACE",
+      "category": "race_condition",
+      "file": "app.py",
+      "line": 78,
+      "severity": "high"
+    },
+    {
+      "id": "sast-weak-random",
+      "engine": "sast",
+      "rule": "SAST-WEAK-RANDOM",
+      "category": "weak_random",
+      "file": "app.py",
+      "line": 83,
+      "severity": "medium"
+    }
+  ]
+}

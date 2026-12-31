@@ -1,0 +1,31 @@
+name: Vulnera Security Scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 2 * * 1"
+
+jobs:
+  vulnera:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Build Vulnera
+        run: go build -o vulnera ./cmd/vulnera
+      - name: Scan
+        run: ./vulnera scan . --format sarif --out vulnera.sarif || true
+      - name: Enforce security gate
+        run: ./vulnera scan . --fail-on high
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: vulnera.sarif

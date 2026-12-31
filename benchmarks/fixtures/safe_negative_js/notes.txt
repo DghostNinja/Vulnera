@@ -1,0 +1,1 @@
+Safe formatting helpers used as a negative control fixture.

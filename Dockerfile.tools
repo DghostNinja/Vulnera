@@ -1,0 +1,57 @@
+# syntax=docker/dockerfile:1
+# Vulnera with external scanner engines bundled: semgrep, gitleaks, trivy,
+# checkov and osv-scanner. VULNERA_USE_TOOLS is enabled so scans run these
+# adapters automatically when the binaries are present.
+# Tools image targets linux/amd64 (binary download URLs below are amd64).
+FROM golang:1.24-bookworm AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+ENV CGO_ENABLED=1
+RUN go build -trimpath -ldflags "-s -w" -o /out/vulnera ./cmd/vulnera
+
+FROM debian:bookworm-slim
+ARG GITLEAKS_VERSION=8.30.1
+ARG TRIVY_VERSION=0.77.0
+ARG OSV_VERSION=2.8.1
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl tini python3 python3-venv python3-pip git \
+ && rm -rf /var/lib/apt/lists/*
+
+# Standalone Go scanner binaries.
+RUN set -eux; \
+    curl -fsSL -o /tmp/gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; \
+    tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks; rm -f /tmp/gitleaks.tgz; \
+    curl -fsSL -o /tmp/trivy.tgz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"; \
+    tar -xzf /tmp/trivy.tgz -C /usr/local/bin trivy; rm -f /tmp/trivy.tgz; \
+    curl -fsSL -o /usr/local/bin/osv-scanner "https://github.com/google/osv-scanner/releases/download/v${OSV_VERSION}/osv-scanner_linux_amd64"; \
+    chmod +x /usr/local/bin/osv-scanner; \
+    gitleaks version; trivy --version; osv-scanner --version
+
+# Python scanners in an isolated venv.
+RUN python3 -m venv /opt/scanners \
+ && /opt/scanners/bin/pip install --no-cache-dir --upgrade pip \
+ && /opt/scanners/bin/pip install --no-cache-dir semgrep checkov \
+ && ln -sf /opt/scanners/bin/semgrep /usr/local/bin/semgrep \
+ && ln -sf /opt/scanners/bin/checkov /usr/local/bin/checkov \
+ && semgrep --version && checkov --version
+
+# Pre-download the Trivy vulnerability database so scans work without waiting on
+# a first-run download. Override TRIVY_CACHE_DIR if you want runtime updates.
+ENV TRIVY_CACHE_DIR=/opt/trivy-cache NO_COLOR=1
+RUN mkdir -p /opt/trivy-cache \
+ && (timeout 120 trivy image --download-db-only --no-progress || echo "trivy database warm-up skipped; trivy will download it on first scan") \
+ && chmod -R a+rX /opt/trivy-cache
+
+COPY --from=build /out/vulnera /usr/local/bin/vulnera
+RUN useradd --system --uid 10001 --create-home --home-dir /data --shell /usr/sbin/nologin vulnera \
+ && mkdir -p /data && chown -R vulnera:vulnera /data
+ENV VULNERA_DATA_DIR=/data VULNERA_ADDR=0.0.0.0:8080 VULNERA_USE_TOOLS=true
+USER vulnera
+EXPOSE 8080
+VOLUME ["/data"]
+HEALTHCHECK --interval=30s --timeout=6s --start-period=15s --retries=3 CMD ["vulnera","healthcheck","--addr","127.0.0.1:8080"]
+ENTRYPOINT ["/usr/bin/tini","--","vulnera"]
+CMD ["serve","--addr","0.0.0.0:8080"]

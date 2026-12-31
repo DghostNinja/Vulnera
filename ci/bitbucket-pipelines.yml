@@ -1,0 +1,12 @@
+image: golang:1.24-bookworm
+
+pipelines:
+  default:
+    - step:
+        name: Vulnera security scan
+        script:
+          - go build -o vulnera ./cmd/vulnera
+          - ./vulnera scan . --format sarif --out vulnera.sarif || true
+          - ./vulnera scan . --fail-on high
+        artifacts:
+          - vulnera.sarif
