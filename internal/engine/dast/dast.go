@@ -1130,16 +1130,7 @@ var exposedFileSpecs = []struct {
 		}
 		return "", false
 	}, "Git repository metadata exposed"},
-	{"/.env", func(status int, body string) (string, bool) {
-		if status != 200 {
-			return "", false
-		}
-		re := regexp.MustCompile(`(?m)^([A-Za-z_][A-Za-z0-9_]*)=`)
-		if m := re.FindStringSubmatch(body); m != nil {
-			return m[1] + "=", true
-		}
-		return "", false
-	}, "Environment configuration file exposed"},
+	{"/.env", looksLikeEnvFile, "Environment configuration file exposed"},
 	{"/swagger.json", func(status int, body string) (string, bool) {
 		if status == 200 && (strings.Contains(body, "\"openapi\"") || strings.Contains(body, "\"swagger\"")) && strings.Contains(body, "\"paths\"") {
 			return "\"paths\"", true
@@ -1164,6 +1155,48 @@ var exposedFileSpecs = []struct {
 		}
 		return "", false
 	}, "Actuator health endpoint exposed"},
+}
+
+// looksLikeEnvFile guards the /.env probe against catch-all routers that
+// return an HTML page with HTTP 200 for every path. A real exposed .env is a
+// plain list of KEY=VALUE assignments (with optional export/comments), never
+// an HTML document, and must contain at least one credential-like key.
+func looksLikeEnvFile(status int, body string) (string, bool) {
+	if status != 200 || len(body) == 0 || len(body) > 2*1024*1024 {
+		return "", false
+	}
+	lower := strings.ToLower(body)
+	for _, marker := range []string{"<html", "<!doctype", "<head", "<body", "<script", "<style", "<div"} {
+		if strings.Contains(lower, marker) {
+			return "", false
+		}
+	}
+	assignRe := regexp.MustCompile(`^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=`)
+	sensitiveRe := regexp.MustCompile(`(?i)(secret|token|password|passwd|api[_-]?key|private[_-]?key|database_url|db_|jwt|aws_|access[_-]?key|client[_-]?secret|connection[_-]?string)`)
+	token := ""
+	assignments := 0
+	hasSensitive := false
+	for _, raw := range strings.Split(body, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		m := assignRe.FindStringSubmatch(line)
+		if m == nil {
+			return "", false
+		}
+		assignments++
+		if token == "" {
+			token = m[1] + "="
+		}
+		if sensitiveRe.MatchString(m[1]) {
+			hasSensitive = true
+		}
+	}
+	if assignments == 0 || !hasSensitive {
+		return "", false
+	}
+	return token, true
 }
 
 func (s *scanner) checkExposedFiles(ctx context.Context) {

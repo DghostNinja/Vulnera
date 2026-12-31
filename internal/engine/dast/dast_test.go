@@ -127,3 +127,38 @@ func keysOf(m map[string]model.Finding) []string {
 	}
 	return out
 }
+
+func TestExposedFileIgnoresHTMLCatchAll(t *testing.T) {
+	const page = `<!DOCTYPE html><html><head><title>API docs</title><style>body{}</style></head>
+<body><h1>GraphQL Bookstore API</h1><pre>DATABASE_URL=postgresql://bookstore_user:pass@localhost:5432/bookstore_db
+JWT_SECRET=CHANGE_ME_IN_PRODUCTION_real_jwt_secret_key_2024</pre></body></html>`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, page)
+	}))
+	defer srv.Close()
+	findings, _ := Scan(context.Background(), Options{
+		Target: srv.URL,
+		Config: model.ScanConfig{Depth: 1, MaxRequests: 30, RatePerSec: 500, Concurrency: 2, TimeoutSec: 5, Intensity: "light"},
+	})
+	for _, f := range findings {
+		if f.RuleID == "DAST-EXPOSED-FILE" {
+			t.Fatalf("HTML catch-all page flagged as exposed file: %+v", f)
+		}
+	}
+}
+
+func TestLooksLikeEnvFile(t *testing.T) {
+	if _, ok := looksLikeEnvFile(200, "APP_ENV=demo\nDATABASE_URL=sqlite://demo.db\n"); !ok {
+		t.Fatalf("real .env content was not detected")
+	}
+	if _, ok := looksLikeEnvFile(200, "FOO=bar\nBAZ=qux\n"); ok {
+		t.Fatalf("non-sensitive assignments should not be reported as exposed .env")
+	}
+	if _, ok := looksLikeEnvFile(200, "<html><body><pre>SECRET_KEY=abc</pre></body></html>"); ok {
+		t.Fatalf("HTML document should not match exposed .env")
+	}
+	if _, ok := looksLikeEnvFile(404, "DATABASE_URL=x"); ok {
+		t.Fatalf("404 should not match exposed .env")
+	}
+}

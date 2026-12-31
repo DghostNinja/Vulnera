@@ -17,6 +17,7 @@ RUN apt-get update \
  && useradd --system --uid 10001 --create-home --home-dir /data --shell /usr/sbin/nologin vulnera \
  && mkdir -p /data && chown -R vulnera:vulnera /data
 COPY --from=build /out/vulnera /usr/local/bin/vulnera
+WORKDIR /data
 ENV VULNERA_DATA_DIR=/data VULNERA_ADDR=0.0.0.0:8080
 USER vulnera
 EXPOSE 8080
