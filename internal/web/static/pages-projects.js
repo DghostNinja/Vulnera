@@ -1,5 +1,5 @@
 import {
-  aiWarningBanner,
+  aiWarningBanner, aiSetupWarning,
   api, h, pageHeader, breadcrumb, card, dataList, emptyState, errorState, loadingState,
   toast, selectEl, fmtInt, fmtRisk, fmtTimestamp, fmtDateTime, fmtDurationMs, fmtNumber1,
   statusChip, severityChip, labelEngine, labelStatus, truncate, confirmModal,
@@ -79,9 +79,13 @@ function projectRow(p, ctx) {
 export async function renderProjects(root, ctx) {
   ctx.setTitle('Projects');
   ctx.setTopbarTitle('Projects');
-  const projectsData = await api('/api/projects');
+  const [projectsData, aiData] = await Promise.all([
+    api('/api/projects'),
+    api('/api/ai/providers').catch(() => null),
+  ]);
   if (!ctx.alive()) return;
   const projects = projectsData.projects || [];
+  const aiMode = aiData && aiData.ai_mode;
 
   // Three import sources: local path, git repository (public or private), or
   // uploaded archive. Only one form is shown at a time.
@@ -243,6 +247,7 @@ export async function renderProjects(root, ctx) {
 
   root.replaceChildren(
     pageHeader('Projects', 'Projects visible to your account. Row click opens project detail.'),
+    aiSetupWarning(aiMode),
     h('div', { class: 'stack' },
       importCard,
       card('All projects', listNode, { subtitle: `${fmtInt(projects.length)} projects` }),
@@ -252,12 +257,14 @@ export async function renderProjects(root, ctx) {
 
 export async function renderProjectDetail(root, ctx, id) {
   ctx.setTitle('Project');
-  const [project, scansData] = await Promise.all([
+  const [project, scansData, aiData] = await Promise.all([
     api(`/api/projects/${encodeURIComponent(id)}`),
     api(`/api/scans?project_id=${encodeURIComponent(id)}`),
+    api('/api/ai/providers').catch(() => null),
   ]);
   if (!ctx.alive()) return;
   const scans = scansData.scans || [];
+  const aiMode = aiData && aiData.ai_mode;
 
   const actionLinks = h('div', { class: 'page-actions' },
     h('a', { class: 'btn btn-secondary', href: `#/overview?project=${encodeURIComponent(project.id)}` }, 'Project overview'),
@@ -366,7 +373,10 @@ export async function renderProjectDetail(root, ctx, id) {
       });
       const pct = Math.round((Number(sc.progress) || 0) * 100);
       row.appendChild(h('td', {}, h('span', { class: 'mono' }, sc.id)));
-      row.appendChild(h('td', {}, (sc.types || []).map((t) => labelEngine(t)).join(', ') || 'n/a'));
+      row.appendChild(h('td', {},
+        (sc.types || []).map((t) => labelEngine(t)).join(', ') || 'n/a',
+        sc.trigger === 'app_run' ? h('span', { class: 'chip plain', style: 'margin-left:6px' }, 'Live app scan') : null,
+      ));
       row.appendChild(h('td', {}, statusChip(sc.status)));
       row.appendChild(h('td', {}, h('div', { class: 'progress', title: `${pct}%` }, h('div', { class: 'progress-bar', style: { width: `${pct}%` } }))));
       row.appendChild(h('td', { class: 'num' }, fmtInt(sc.summary ? sc.summary.total : 0)));
@@ -380,6 +390,7 @@ export async function renderProjectDetail(root, ctx, id) {
   root.replaceChildren(
     breadcrumb([{ label: 'Projects', href: '#/projects' }, { label: project.name || project.id }]),
     pageHeader(project.name || 'Project', project.description || 'Project detail and scans.', actionLinks),
+    aiSetupWarning(aiMode),
     h('div', { class: 'stack' }, stats, info, card('Scans', scansNode, { subtitle: `${fmtInt(scans.length)} scans` })),
   );
 }
@@ -446,10 +457,15 @@ function collectAuth(authType, inputs) {
 
 export async function renderNewScan(root, ctx) {
   ctx.setTitle('New scan');
-  const [projectsData, scansData] = await Promise.all([api('/api/projects'), api('/api/scans?limit=100')]);
+  const [projectsData, scansData, aiData] = await Promise.all([
+    api('/api/projects'),
+    api('/api/scans?limit=100'),
+    api('/api/ai/providers').catch(() => null),
+  ]);
   if (!ctx.alive()) return;
   const projects = projectsData.projects || [];
   const allScans = scansData.scans || [];
+  const aiMode = aiData && aiData.ai_mode;
   if (projects.length === 0) {
     root.replaceChildren(
       pageHeader('New scan', 'Create a project before running a scan.'),
@@ -485,6 +501,7 @@ export async function renderNewScan(root, ctx) {
   const authFieldsHost = h('div', { class: 'form-grid full' });
   let authInputs = buildAuthFields('none', authFieldsHost);
   const aiCheck = h('input', { type: 'checkbox', id: 'scan-ai' });
+  aiCheck.checked = Boolean(aiMode && aiMode.ready);
   const toolsCheck = h('input', { type: 'checkbox', id: 'scan-tools' });
   const appRunCheck = h('input', { type: 'checkbox', id: 'scan-run-app' });
   const appRunText = h('span', {}, 'Also start the app in a safe container and test it live');
@@ -624,6 +641,7 @@ export async function renderNewScan(root, ctx) {
 
   root.replaceChildren(
     pageHeader('New scan', 'Queue a scan for a project. Local engines run on the repository path. DAST and API scans need a target or OpenAPI file.'),
+    aiSetupWarning(aiMode),
     card('Scan configuration', form),
   );
 }

@@ -111,9 +111,12 @@ Open **New scan**, pick the project, choose scan types, and run it.
 - **DAST** and **API security** need a target URL (and an OpenAPI file for API checks).
 - Tick **Use installed external tools** to run semgrep, gitleaks, trivy, checkov, osv-scanner or zap-cli when they are on PATH (the tools Docker image has them).
 - Tick **Enable AI investigation and triage** to let the configured AI model generate investigation hypotheses and review low-confidence findings for false positives.
+- If no AI model is configured or a configured local model is not reachable, the Projects page, project page and New scan page show a **No AI model is configured / AI model is not reachable** warning. Scans will then use only the built-in pattern engines, which can produce more false positives and weaker fix suggestions. AI assistance is unticked by default in that state; connect a local model or add a provider key in **Settings** to enable it.
 - **Also start the app in a safe container and test it live** appears when the project has a simple top-level `Dockerfile` with an `EXPOSE` port and Vulnera can reach Docker. Leave it unticked and nothing changes. When ticked, the normal static scan runs first exactly as before, then Vulnera builds the image, starts the app in a disposable container with dropped capabilities, no-new-privileges, memory/CPU/process limits and a random localhost-only port, waits for it to answer, runs a separate DAST scan and removes the container and image. The extra scan appears as **Live app scan** with its own scan ID and date. If the build or startup fails, you get a clear failed scan with the reason and the static scan stays untouched. No AI is involved in starting the app or choosing its URL. This first version skips apps that need databases, migrations or Docker Compose, and it is disabled in the provided Docker images because they do not include a Docker client.
 
 ![Optional live app test on New scan](img/18-live-app-scan.png)
+
+![AI setup warning on New scan](img/19-ai-setup-warning.png)
 
 Scan progress is live on the scan page, and you can cancel at any time (it asks for confirmation first). Scans also run from the CLI:
 

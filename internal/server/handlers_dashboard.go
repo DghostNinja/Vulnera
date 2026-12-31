@@ -315,18 +315,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cfg := s.config()
-	aiMode := model.AIMode{
-		Enabled:             s.router.HasUsableProvider(),
-		ExternalEnabled:     cfg.AI.ExternalProvidersEnabled,
-		DataSharingApproved: cfg.AI.DataSharingApproved,
-		DefaultProvider:     cfg.AI.DefaultProvider,
-		Providers:           s.router.UsableProviders(),
-		Available:           s.router.HasUsableProvider(),
-	}
-	if pcfg, ok := cfg.AI.Providers[cfg.AI.DefaultProvider]; ok {
-		aiMode.DefaultModel = pcfg.Model
-	}
-	data.AIMode = aiMode
+	data.AIMode = s.aiModePayload()
 	statuses := tools.Detect()
 	for i := range statuses {
 		statuses[i].Enabled = cfg.Scan.UseTools && statuses[i].Installed

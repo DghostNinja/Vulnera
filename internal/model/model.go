@@ -595,6 +595,8 @@ type AIMode struct {
 	DefaultModel        string   `json:"default_model,omitempty"`
 	Providers           []string `json:"providers,omitempty"`
 	Available           bool     `json:"available"`
+	Ready               bool     `json:"ready"`
+	Notice              string   `json:"notice,omitempty"`
 }
 
 type ToolStatus struct {

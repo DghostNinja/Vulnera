@@ -564,6 +564,27 @@ export function dataList(items, labelKey, valueKey) {
 // aiWarningBanner renders the mandatory notice about third-party/cloud AI data
 // handling. Vulnera cannot control where data goes after it leaves the machine,
 // so local models or user-owned gateways are the safe option for sensitive code.
+// aiSetupWarning is shown when no usable AI model is configured, so users
+// know scans will rely on built-in pattern engines only.
+export function aiSetupWarning(aiMode) {
+  if (aiMode && aiMode.ready) return h('div', { hidden: true });
+  const configured = Boolean(aiMode && aiMode.available);
+  const title = configured ? 'AI model is not reachable' : 'No AI model is configured';
+  const lead = configured
+    ? 'Your AI provider settings exist, but nothing answered on the configured address. '
+    : 'No AI provider or local model is set up. ';
+  return h('div', { class: 'ai-warning ai-setup-warning', role: 'note', 'aria-label': 'AI not configured' },
+    h('div', { class: 'ai-warning-title' }, title),
+    h('div', { class: 'ai-warning-body' },
+      lead,
+      'Scans will use only the built-in pattern engines, which can produce more false positives and weaker fix suggestions. ',
+      'Connect a local model or add a provider API key in ',
+      h('a', { href: '#/settings' }, 'Settings'),
+      ' to enable AI review and remediation.',
+    ),
+  );
+}
+
 export function aiWarningBanner() {
   return h('div', { class: 'ai-warning', role: 'note', 'aria-label': 'AI data warning' },
     h('div', { class: 'ai-warning-title' }, 'AI data warning'),

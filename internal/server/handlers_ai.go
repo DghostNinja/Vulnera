@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -32,7 +34,49 @@ func (s *Server) aiModePayload() model.AIMode {
 	if p, ok := cfg.AI.Providers[cfg.AI.DefaultProvider]; ok {
 		mode.DefaultModel = p.Model
 	}
+	// "Available" means configured on paper. "Ready" means at least one
+	// usable provider is actually reachable: an approved external provider
+	// with a key, or a local endpoint that answers on its host/port.
+	for _, info := range s.router.ProviderInfos() {
+		if !info.Usable {
+			continue
+		}
+		if info.External || localAIReachable(info.BaseURL) {
+			mode.Ready = true
+			break
+		}
+	}
+	if !mode.Ready {
+		if mode.Available {
+			mode.Notice = "AI providers are configured but nothing answered on the configured local address. Scans will use only built-in pattern engines until a model is running or a provider key is added."
+		} else {
+			mode.Notice = "No AI provider is configured. Scans will use only built-in pattern engines until you connect a local model or add a provider API key in Settings."
+		}
+	}
 	return mode
+}
+
+// localAIReachable does a quick TCP check of a local provider URL. It never
+// sends prompts or data; it only checks whether something is listening.
+func localAIReachable(baseURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || u.Host == "" {
+		return false
+	}
+	host := u.Host
+	if u.Port() == "" {
+		if u.Scheme == "https" {
+			host = net.JoinHostPort(u.Hostname(), "443")
+		} else {
+			host = net.JoinHostPort(u.Hostname(), "80")
+		}
+	}
+	conn, err := net.DialTimeout("tcp", host, 300*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
 }
 
 func (s *Server) handleAIProviders(w http.ResponseWriter, r *http.Request) {
