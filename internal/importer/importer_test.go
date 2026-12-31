@@ -46,10 +46,10 @@ func TestExtractZipStripsSingleRoot(t *testing.T) {
 	dir := t.TempDir()
 	archive := filepath.Join(dir, "src.zip")
 	writeZip(t, archive, map[string]string{
-		"repo-main/app.py":     "print('hi')\n",
-		"repo-main/sub/x.js":   "console.log(1)\n",
-		"repo-main/.git/HEAD":  "ref: refs/heads/main\n",
-		"__MACOSX/._app.py":    "junk",
+		"repo-main/app.py":    "print('hi')\n",
+		"repo-main/sub/x.js":  "console.log(1)\n",
+		"repo-main/.git/HEAD": "ref: refs/heads/main\n",
+		"__MACOSX/._app.py":   "junk",
 	}, "")
 	dest := filepath.Join(dir, "out")
 	res, err := ExtractArchive(archive, dest, Options{})

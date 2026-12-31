@@ -78,11 +78,11 @@ func Scan(ctx context.Context, root string, opts Options) ([]model.Finding, file
 						{Kind: "code", Label: "Redacted source", Content: redactedSnippet, File: f.RelPath, Line: lineNo, Redacted: true},
 					},
 					Metadata: map[string]any{
-						"detector":      m.Detector.ID,
-						"redacted":      true,
-						"verification":  method,
-						"env_var":       envName,
-						"variable":      tryVariable(line),
+						"detector":       m.Detector.ID,
+						"redacted":       true,
+						"verification":   method,
+						"env_var":        envName,
+						"variable":       tryVariable(line),
 						"redacted_value": m.Redacted,
 					},
 				}

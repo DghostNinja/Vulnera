@@ -8,13 +8,13 @@ import (
 )
 
 type FuncDef struct {
-	Name       string
-	File       string
-	Lang       string
-	Params     []string
-	StartLine  int // 1-based line of definition
-	EndLine    int
-	Indent     int
+	Name      string
+	File      string
+	Lang      string
+	Params    []string
+	StartLine int // 1-based line of definition
+	EndLine   int
+	Indent    int
 }
 
 type funcIndex struct {

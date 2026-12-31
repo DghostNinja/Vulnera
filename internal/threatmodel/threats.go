@@ -88,140 +88,140 @@ func (b *threatBuilder) build() {
 	if b.publicRoutes > 0 {
 		rules = append(rules, rule{
 			stride: "Spoofing", title: "Unauthenticated routes expose application functions",
-			desc: "Routes were discovered without any authentication check in the surrounding handler code. These endpoints can be reached by anonymous internet clients.",
+			desc:  "Routes were discovered without any authentication check in the surrounding handler code. These endpoints can be reached by anonymous internet clients.",
 			asset: b.projectName, likelihood: 4, impact: 4,
-			evidence: publicEvidence(),
-			mitigations: []string{"Require authentication on every non-public route", "Apply central auth middleware rather than per-handler checks", "Default deny, then explicitly allow public routes"},
+			evidence:     publicEvidence(),
+			mitigations:  []string{"Require authentication on every non-public route", "Apply central auth middleware rather than per-handler checks", "Default deny, then explicitly allow public routes"},
 			relatedRules: []string{"auth", "access", "jwt"}, keywords: []string{"auth", "access", "jwt"}, mitigatedBy: "Authentication checks on routes",
 		})
 	}
 	if b.hasAuth("JWT") || b.hasFinding("jwt", "token") {
 		rules = append(rules, rule{
 			stride: "Spoofing", title: "Token or credential forgery",
-			desc: "Token-based or credential authentication was detected. Weak signature validation, predictable tokens, or hardcoded signing secrets allow an attacker to impersonate users.",
+			desc:  "Token-based or credential authentication was detected. Weak signature validation, predictable tokens, or hardcoded signing secrets allow an attacker to impersonate users.",
 			asset: b.projectName, likelihood: 3, impact: 4,
-			evidence: append([]string{"auth mechanism detected: " + strings.Join(b.m.AuthMethods, ", ")}, patternEvidence("jwt.decode", "jwt.verify", "jsonwebtoken", "jsonwebtokenVerify", "verify_signature")...),
-			mitigations: []string{"Verify algorithm and signature on every token", "Use strong random signing keys from secret storage", "Enforce short token lifetime and rotation"},
+			evidence:     append([]string{"auth mechanism detected: " + strings.Join(b.m.AuthMethods, ", ")}, patternEvidence("jwt.decode", "jwt.verify", "jsonwebtoken", "jsonwebtokenVerify", "verify_signature")...),
+			mitigations:  []string{"Verify algorithm and signature on every token", "Use strong random signing keys from secret storage", "Enforce short token lifetime and rotation"},
 			relatedRules: []string{"jwt", "hardcoded", "secret", "weak-random"}, keywords: []string{"jwt", "token", "hardcoded", "secret", "weak-random"}, mitigatedBy: "Password hashing",
 		})
 	}
 	if b.hasAuth("Server sessions") || b.hasFinding("session", "cookie") {
 		rules = append(rules, rule{
 			stride: "Spoofing", title: "Session hijacking via cookie weaknesses",
-			desc: "Cookie or server session authentication was detected. Missing HttpOnly/Secure/SameSite attributes or weak session IDs allow session theft.",
+			desc:  "Cookie or server session authentication was detected. Missing HttpOnly/Secure/SameSite attributes or weak session IDs allow session theft.",
 			asset: b.projectName, likelihood: 2, impact: 3,
-			evidence: patternEvidence("session", "set_cookie", "cookie", "express-session"),
-			mitigations: []string{"Set HttpOnly, Secure and SameSite attributes", "Rotate session identifiers on login", "Expire sessions on logout and idle timeout"},
+			evidence:     patternEvidence("session", "set_cookie", "cookie", "express-session"),
+			mitigations:  []string{"Set HttpOnly, Secure and SameSite attributes", "Rotate session identifiers on login", "Expire sessions on logout and idle timeout"},
 			relatedRules: []string{"session", "cookie"}, keywords: []string{"session", "cookie"},
 		})
 	}
 	if hasEp || b.hasFinding("sql", "nosql", "injection") {
 		rules = append(rules, rule{
 			stride: "Tampering", title: "Injection through untrusted request input",
-			desc: "Request parameters and bodies flow into queries and interpreters. String-built queries allow attackers to alter data or read records they should not see.",
+			desc:  "Request parameters and bodies flow into queries and interpreters. String-built queries allow attackers to alter data or read records they should not see.",
 			asset: b.projectName, likelihood: 4, impact: 5,
-			evidence: append(routesEvidence(), b.findingEvidence("sql", "nosql", "injection")...),
-			mitigations: []string{"Use parameterized queries or an ORM query builder", "Validate input types against strict schemas", "Run the database account with least privilege"},
+			evidence:     append(routesEvidence(), b.findingEvidence("sql", "nosql", "injection")...),
+			mitigations:  []string{"Use parameterized queries or an ORM query builder", "Validate input types against strict schemas", "Run the database account with least privilege"},
 			relatedRules: []string{"sql", "nosql", "injection", "sqli"}, keywords: []string{"sql", "nosql", "injection", "sqli"}, mitigatedBy: "Parameterized queries",
 		})
 	}
 	if b.hasFinding("command", "cmd", "rce", "code", "eval", "deserialization", "pickle", "yaml", "unserialize") || len(patternEvidence("os.system", "subprocess", "child_process", "eval(", "exec(", "shell_exec", "pickle.loads", "yaml.load", "unserialize", "ObjectInputStream")) > 0 {
 		rules = append(rules, rule{
 			stride: "Tampering", title: "Command injection or unsafe code execution",
-			desc: "Code execution primitives or unsafe deserialization sinks are reachable from application input. Crafted input can execute commands or objects on the server.",
+			desc:  "Code execution primitives or unsafe deserialization sinks are reachable from application input. Crafted input can execute commands or objects on the server.",
 			asset: b.projectName, likelihood: 3, impact: 5,
-			evidence: append(b.findingEvidence("command", "cmd", "rce", "code", "eval", "deserialization", "pickle", "yaml", "unserialize"), patternEvidence("os.system", "subprocess", "child_process", "eval(", "exec(", "shell_exec", "pickle.loads", "yaml.load", "unsafe_load", "unserialize")...),
-			mitigations: []string{"Avoid shell invocation; use argument arrays", "Use safe serializers (JSON, yaml.safe_load)", "Run the service with minimal OS permissions"},
+			evidence:     append(b.findingEvidence("command", "cmd", "rce", "code", "eval", "deserialization", "pickle", "yaml", "unserialize"), patternEvidence("os.system", "subprocess", "child_process", "eval(", "exec(", "shell_exec", "pickle.loads", "yaml.load", "unsafe_load", "unserialize")...),
+			mitigations:  []string{"Avoid shell invocation; use argument arrays", "Use safe serializers (JSON, yaml.safe_load)", "Run the service with minimal OS permissions"},
 			relatedRules: []string{"command", "cmd", "code", "deserialization", "pickle", "yaml"}, keywords: []string{"command", "cmd", "rce", "code", "eval", "deserialization", "pickle", "yaml", "unserialize"}, mitigatedBy: "Input validation",
 		})
 	}
 	if b.hasFinding("xss", "cross-site") || len(patternEvidence("innerHTML", "document.write", "dangerouslySetInnerHTML", "render_template_string", "|safe")) > 0 {
 		rules = append(rules, rule{
 			stride: "Tampering", title: "Cross-site scripting in rendered responses",
-			desc: "User-controlled values are rendered into HTML without consistent output encoding, letting attackers run script in victim browsers.",
+			desc:  "User-controlled values are rendered into HTML without consistent output encoding, letting attackers run script in victim browsers.",
 			asset: b.projectName, likelihood: 3, impact: 3,
-			evidence: append(b.findingEvidence("xss", "cross-site"), patternEvidence("innerHTML", "document.write", "dangerouslySetInnerHTML", "render_template_string", "| safe")...),
-			mitigations: []string{"Escape output by default in templates", "Apply a strict Content-Security-Policy", "Sanitize any unavoidable rich HTML server-side"},
+			evidence:     append(b.findingEvidence("xss", "cross-site"), patternEvidence("innerHTML", "document.write", "dangerouslySetInnerHTML", "render_template_string", "| safe")...),
+			mitigations:  []string{"Escape output by default in templates", "Apply a strict Content-Security-Policy", "Sanitize any unavoidable rich HTML server-side"},
 			relatedRules: []string{"xss", "cross-site"}, keywords: []string{"xss", "cross-site"}, mitigatedBy: "Security headers",
 		})
 	}
 	if b.hasFinding("mass", "assignment", "idor", "bola", "access", "privilege") || len(patternEvidence("**request", "Object.assign", "req.body", "$request->all()")) > 0 {
 		rules = append(rules, rule{
 			stride: "Tampering", title: "Mass assignment or object parameter tampering",
-			desc: "Request bodies may bind directly to data models or object identifiers. Attackers can set privileged fields or access objects owned by other users.",
+			desc:  "Request bodies may bind directly to data models or object identifiers. Attackers can set privileged fields or access objects owned by other users.",
 			asset: b.projectName, likelihood: 3, impact: 4,
-			evidence: append(b.findingEvidence("mass", "assignment", "idor", "bola", "access", "privilege"), patternEvidence("**request", "Object.assign", "$request->all()")...),
-			mitigations: []string{"Bind only explicit allow-listed fields", "Enforce object ownership checks on every lookup", "Never trust client-supplied role or owner fields"},
+			evidence:     append(b.findingEvidence("mass", "assignment", "idor", "bola", "access", "privilege"), patternEvidence("**request", "Object.assign", "$request->all()")...),
+			mitigations:  []string{"Bind only explicit allow-listed fields", "Enforce object ownership checks on every lookup", "Never trust client-supplied role or owner fields"},
 			relatedRules: []string{"mass", "assignment", "idor", "bola", "access", "privilege"}, keywords: []string{"mass", "assignment", "idor", "bola", "access", "privilege"},
 		})
 	}
 	if len(b.m.Nodes) > 0 && b.hasKind("datastore") {
 		rules = append(rules, rule{
 			stride: "Information disclosure", title: "Sensitive data exposure from data stores",
-			desc: "Application data stores were identified. Weak access control, verbose errors, or unencrypted storage can expose personal and business data.",
+			desc:  "Application data stores were identified. Weak access control, verbose errors, or unencrypted storage can expose personal and business data.",
 			asset: b.firstKind("datastore"), likelihood: 3, impact: 4,
-			evidence: patternEvidence("password", "token", "card", "ssn", "credit"),
-			mitigations: []string{"Encrypt sensitive columns at rest", "Return minimal fields in API responses", "Disable detailed database errors in production"},
+			evidence:     patternEvidence("password", "token", "card", "ssn", "credit"),
+			mitigations:  []string{"Encrypt sensitive columns at rest", "Return minimal fields in API responses", "Disable detailed database errors in production"},
 			relatedRules: []string{"secret", "exposure", "sensitive", "disclosure", "crypto"}, keywords: []string{"secret", "exposure", "sensitive", "disclosure", "crypto"}, mitigatedBy: "Secret management via environment",
 		})
 	}
 	if b.hasKind("external") || b.hasFinding("ssrf") {
 		rules = append(rules, rule{
 			stride: "Information disclosure", title: "SSRF or unsafe outbound requests",
-			desc: "The application calls external services. If URLs are influenced by user input they can be pointed at internal services or metadata endpoints.",
+			desc:  "The application calls external services. If URLs are influenced by user input they can be pointed at internal services or metadata endpoints.",
 			asset: b.firstKind("external"), likelihood: 3, impact: 4,
-			evidence: append(b.findingEvidence("ssrf"), patternEvidence("requests.get", "urllib", "axios", "fetch(", "http.Get", "curl_exec")...),
-			mitigations: []string{"Allow-list outbound hosts", "Block private IP ranges and cloud metadata endpoints", "Require separate egress credentials"},
+			evidence:     append(b.findingEvidence("ssrf"), patternEvidence("requests.get", "urllib", "axios", "fetch(", "http.Get", "curl_exec")...),
+			mitigations:  []string{"Allow-list outbound hosts", "Block private IP ranges and cloud metadata endpoints", "Require separate egress credentials"},
 			relatedRules: []string{"ssrf"}, keywords: []string{"ssrf"},
 		})
 	}
 	if b.hasFinding("secret", "hardcoded", "credential", "exposure") || len(patternEvidence(".env", "API_KEY", "SECRET_KEY", "private_key")) > 0 {
 		rules = append(rules, rule{
 			stride: "Information disclosure", title: "Hardcoded secrets or credentials in source",
-			desc: "Credential material, API keys or .env files are present in the repository. Leaked secrets allow direct access to backing systems.",
+			desc:  "Credential material, API keys or .env files are present in the repository. Leaked secrets allow direct access to backing systems.",
 			asset: b.projectName, likelihood: 3, impact: 4,
-			evidence: append(b.findingEvidence("secret", "hardcoded", "credential", "exposure"), patternEvidence(".env", "SECRET_KEY", "API_KEY", "-----BEGIN")...),
-			mitigations: []string{"Move secrets to a secret manager or environment injection", "Rotate any committed credentials", "Add pre-commit secret scanning"},
+			evidence:     append(b.findingEvidence("secret", "hardcoded", "credential", "exposure"), patternEvidence(".env", "SECRET_KEY", "API_KEY", "-----BEGIN")...),
+			mitigations:  []string{"Move secrets to a secret manager or environment injection", "Rotate any committed credentials", "Add pre-commit secret scanning"},
 			relatedRules: []string{"secret", "hardcoded", "credential"}, keywords: []string{"secret", "hardcoded", "credential", "exposure"}, mitigatedBy: "Secret management via environment",
 		})
 	}
 	if b.hasFinding("payment", "price", "amount", "business", "race") || b.hasKindLabel("Payment provider") {
 		rules = append(rules, rule{
 			stride: "Tampering", title: "Payment or business logic manipulation",
-			desc: "Payment flows, order totals or multi-step business actions exist. Client-controlled amounts, race conditions, or missing idempotency let attackers pay less or duplicate actions.",
+			desc:  "Payment flows, order totals or multi-step business actions exist. Client-controlled amounts, race conditions, or missing idempotency let attackers pay less or duplicate actions.",
 			asset: b.projectName, likelihood: 3, impact: 5,
-			evidence: append(b.findingEvidence("payment", "price", "amount", "business", "race", "logic"), patternEvidence("stripe", "charge", "amount", "balance", "withdraw", "order")...),
-			mitigations: []string{"Compute prices and totals server-side from trusted data", "Use transactions and idempotency keys for state changes", "Verify ownership and state at each step"},
+			evidence:     append(b.findingEvidence("payment", "price", "amount", "business", "race", "logic"), patternEvidence("stripe", "charge", "amount", "balance", "withdraw", "order")...),
+			mitigations:  []string{"Compute prices and totals server-side from trusted data", "Use transactions and idempotency keys for state changes", "Verify ownership and state at each step"},
 			relatedRules: []string{"payment", "business", "race", "mass", "logic"}, keywords: []string{"payment", "price", "amount", "business", "race", "logic"},
 		})
 	}
 	if len(b.m.Stack) > 0 && (b.hasFindingEngine("sca") || b.hasFiles("requirements.txt", "package.json", "go.mod", "pom.xml", "composer.json", "Gemfile", "Cargo.toml")) {
 		rules = append(rules, rule{
 			stride: "Tampering", title: "Vulnerable or compromised dependencies",
-			desc: "Third-party packages are consumed via package manifests. Known vulnerable or malicious versions increase supply chain exposure.",
+			desc:  "Third-party packages are consumed via package manifests. Known vulnerable or malicious versions increase supply chain exposure.",
 			asset: b.projectName, likelihood: 3, impact: 4,
-			evidence: append(b.findingEvidenceEngine("sca"), b.manifestEvidence()...),
-			mitigations: []string{"Pin and lock dependencies with integrity hashes", "Monitor advisories and update vulnerable packages", "Remove unused packages and prefer maintained libraries"},
+			evidence:     append(b.findingEvidenceEngine("sca"), b.manifestEvidence()...),
+			mitigations:  []string{"Pin and lock dependencies with integrity hashes", "Monitor advisories and update vulnerable packages", "Remove unused packages and prefer maintained libraries"},
 			relatedRules: []string{}, engines: []string{"sca"},
 		})
 	}
 	if b.hasFiles("Dockerfile", "docker-compose.yml", "docker-compose.yaml", ".tf") || b.hasFindingEngine("iac") {
 		rules = append(rules, rule{
 			stride: "Elevation of privilege", title: "Container or infrastructure misconfiguration",
-			desc: "Deployment manifests exist. Privileged containers, permissive cloud policies or exposed services can turn an application bug into host or cloud compromise.",
+			desc:  "Deployment manifests exist. Privileged containers, permissive cloud policies or exposed services can turn an application bug into host or cloud compromise.",
 			asset: "Runtime infrastructure", likelihood: 3, impact: 4,
-			evidence: b.findingEvidenceEngine("iac"),
+			evidence:    b.findingEvidenceEngine("iac"),
 			mitigations: []string{"Run containers as non-root with dropped capabilities", "Restrict network exposure and cloud IAM to least privilege", "Scan IaC on every change"},
-			engines: []string{"iac"},
+			engines:     []string{"iac"},
 		})
 	}
 	if b.hasFinding("auth", "access", "privilege", "idor", "bola") || hasEp {
 		rules = append(rules, rule{
 			stride: "Elevation of privilege", title: "Broken access control on user or admin functions",
-			desc: "Role checks and object ownership enforcement are the main barrier between users and privileged actions. Missing server-side checks allow horizontal and vertical privilege escalation.",
+			desc:  "Role checks and object ownership enforcement are the main barrier between users and privileged actions. Missing server-side checks allow horizontal and vertical privilege escalation.",
 			asset: b.projectName, likelihood: 3, impact: 5,
-			evidence: append(b.findingEvidence("auth", "access", "privilege", "idor", "bola", "jwt", "authorization"), routesEvidence()...),
-			mitigations: []string{"Enforce authorization server-side on every request", "Deny by default and test with multiple roles", "Never rely on hidden UI controls for access control"},
+			evidence:     append(b.findingEvidence("auth", "access", "privilege", "idor", "bola", "jwt", "authorization"), routesEvidence()...),
+			mitigations:  []string{"Enforce authorization server-side on every request", "Deny by default and test with multiple roles", "Never rely on hidden UI controls for access control"},
 			relatedRules: []string{"auth", "access", "privilege", "idor", "bola", "jwt"}, keywords: []string{"auth", "access", "privilege", "idor", "bola", "jwt", "authorization"}, mitigatedBy: "Authentication checks on routes",
 		})
 	}
@@ -240,18 +240,18 @@ func (b *threatBuilder) build() {
 		}
 		rules = append(rules, rule{
 			stride: "Elevation of privilege", title: "Administrative endpoints exposed to lower-privileged users",
-			desc: "Administrative routes were detected. Missing role checks allow regular users or anonymous clients to perform administrative actions.",
+			desc:  "Administrative routes were detected. Missing role checks allow regular users or anonymous clients to perform administrative actions.",
 			asset: b.projectName, likelihood: lik, impact: 5,
-			evidence: ev,
+			evidence:    ev,
 			mitigations: []string{"Require an administrator role check on admin routes", "Add server-side unit tests for role boundaries", "Log and alert on administrative actions"},
 		})
 	}
 	if b.hasFinding("path", "traversal", "lfi", "file") || len(patternEvidence("send_file", "sendFile", "readFile", "file_get_contents", "open(", "include(")) > 0 {
 		rules = append(rules, rule{
 			stride: "Tampering", title: "Path traversal or unsafe file handling",
-			desc: "File paths derived from user input can escape the intended directory and read or overwrite arbitrary files.",
+			desc:  "File paths derived from user input can escape the intended directory and read or overwrite arbitrary files.",
 			asset: b.projectName, likelihood: 3, impact: 4,
-			evidence: append(b.findingEvidence("path", "traversal", "lfi", "file"), patternEvidence("send_file", "sendFile", "readFile", "file_get_contents", "include(")...),
+			evidence:    append(b.findingEvidence("path", "traversal", "lfi", "file"), patternEvidence("send_file", "sendFile", "readFile", "file_get_contents", "include(")...),
 			mitigations: []string{"Resolve and validate paths against an allow-listed base directory", "Reject path separators and encoded traversal sequences", "Store uploads outside the web root with random names"},
 		})
 	}
@@ -259,29 +259,29 @@ func (b *threatBuilder) build() {
 	if !auditPresent {
 		rules = append(rules, rule{
 			stride: "Repudiation", title: "Security-relevant actions lack audit logging",
-			desc: "No audit logging mechanism was detected. Authentication, authorization and data-changing actions may not be attributable after an incident.",
+			desc:  "No audit logging mechanism was detected. Authentication, authorization and data-changing actions may not be attributable after an incident.",
 			asset: b.projectName, likelihood: 3, impact: 3,
-			evidence: []string{"no audit logging patterns detected in scanned source"},
-			mitigations: []string{"Log authentication events, admin actions and data changes with actor, timestamp and source", "Protect logs from tampering and centralize retention", "Alert on repeated failures and unusual access patterns"},
+			evidence:     []string{"no audit logging patterns detected in scanned source"},
+			mitigations:  []string{"Log authentication events, admin actions and data changes with actor, timestamp and source", "Protect logs from tampering and centralize retention", "Alert on repeated failures and unusual access patterns"},
 			relatedRules: []string{"log"}, mitigatedBy: "Audit logging",
 		})
 	}
 	if b.publicRoutes > 0 || hasEp {
 		rules = append(rules, rule{
 			stride: "Denial of service", title: "Resource exhaustion on exposed endpoints",
-			desc: "Public endpoints can be invoked repeatedly. Missing rate limits, payload caps or timeouts allow request floods and expensive operations to exhaust resources.",
+			desc:  "Public endpoints can be invoked repeatedly. Missing rate limits, payload caps or timeouts allow request floods and expensive operations to exhaust resources.",
 			asset: b.projectName, likelihood: 3, impact: 3,
-			evidence: routesEvidence(),
-			mitigations: []string{"Apply rate limits per IP and per account", "Cap request body size and pagination limits", "Move heavy work to background queues with timeouts"},
+			evidence:     routesEvidence(),
+			mitigations:  []string{"Apply rate limits per IP and per account", "Cap request body size and pagination limits", "Move heavy work to background queues with timeouts"},
 			relatedRules: []string{"dos", "race"}, mitigatedBy: "Rate limiting",
 		})
 	}
 	if b.hasKindLabel("Payment provider") || b.hasAuth("Password hashing") || hasEp {
 		rules = append(rules, rule{
 			stride: "Repudiation", title: "Transaction or login actions without reliable attribution",
-			desc: "Authentication or transaction flows exist. Without structured logging of actor and outcome, disputes and intrusions cannot be reconstructed.",
+			desc:  "Authentication or transaction flows exist. Without structured logging of actor and outcome, disputes and intrusions cannot be reconstructed.",
 			asset: b.projectName, likelihood: 2, impact: 3,
-			evidence: b.findingEvidence("payment", "auth", "login", "transaction"),
+			evidence:    b.findingEvidence("payment", "auth", "login", "transaction"),
 			mitigations: []string{"Record actor, IP, outcome and resource for login and transaction events", "Ship logs to append-only storage", "Monitor anomalies such as impossible travel or sudden volume"},
 			mitigatedBy: "Audit logging",
 		})

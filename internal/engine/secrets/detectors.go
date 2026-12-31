@@ -22,13 +22,13 @@ type Detector struct {
 }
 
 type Match struct {
-	Detector   *Detector
-	Value      string
-	Start      int
-	End        int
-	Line       int
-	RawLine    string
-	Redacted   string
+	Detector     *Detector
+	Value        string
+	Start        int
+	End          int
+	Line         int
+	RawLine      string
+	Redacted     string
 	RedactedLine string
 }
 

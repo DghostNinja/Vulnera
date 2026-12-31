@@ -18,10 +18,10 @@ import (
 )
 
 type Node struct {
-	ID     string `json:"id"`
-	Label  string `json:"label"`
-	Kind   string `json:"kind"` // actor, process, datastore, external
-	Detail string `json:"detail,omitempty"`
+	ID     string   `json:"id"`
+	Label  string   `json:"label"`
+	Kind   string   `json:"kind"` // actor, process, datastore, external
+	Detail string   `json:"detail,omitempty"`
 	Files  []string `json:"files,omitempty"`
 }
 
@@ -59,29 +59,29 @@ type Control struct {
 }
 
 type Threat struct {
-	ID               string   `json:"id"`
-	STRIDE           string   `json:"stride"`
-	Title            string   `json:"title"`
-	Description      string   `json:"description"`
-	Asset            string   `json:"asset"`
-	Likelihood       int      `json:"likelihood"`
-	Impact           int      `json:"impact"`
-	Risk             int      `json:"risk"`
-	RiskLabel        string   `json:"risk_label"`
-	Status           string   `json:"status"` // open, partially_mitigated, mitigated
-	Evidence         []string `json:"evidence,omitempty"`
-	Mitigations      []string `json:"mitigations,omitempty"`
-	RelatedRules     []string `json:"related_rules,omitempty"`
-	RelatedFindings  int      `json:"related_findings"`
-	MaxSeverity      string   `json:"max_severity,omitempty"`
+	ID                string   `json:"id"`
+	STRIDE            string   `json:"stride"`
+	Title             string   `json:"title"`
+	Description       string   `json:"description"`
+	Asset             string   `json:"asset"`
+	Likelihood        int      `json:"likelihood"`
+	Impact            int      `json:"impact"`
+	Risk              int      `json:"risk"`
+	RiskLabel         string   `json:"risk_label"`
+	Status            string   `json:"status"` // open, partially_mitigated, mitigated
+	Evidence          []string `json:"evidence,omitempty"`
+	Mitigations       []string `json:"mitigations,omitempty"`
+	RelatedRules      []string `json:"related_rules,omitempty"`
+	RelatedFindings   int      `json:"related_findings"`
+	MaxSeverity       string   `json:"max_severity,omitempty"`
 	RelatedFindingIDs []string `json:"related_finding_ids,omitempty"`
 }
 
 type Flow struct {
-	From   string `json:"from"`
-	To     string `json:"to"`
-	Label  string `json:"label"`
-	Data   string `json:"data"`
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Label string `json:"label"`
+	Data  string `json:"data"`
 }
 
 type Stats struct {
@@ -165,7 +165,7 @@ func Generate(project *model.Project, findings []model.Finding, opts Options) (*
 	root := project.Path
 	m := &Model{
 		ProjectID: project.ID, ProjectName: project.Name, GeneratedAt: model.Now(),
-		Methodology: "STRIDE analysis derived from repository structure, framework manifests, route definitions, security control patterns and stored findings. Every item cites repository evidence. No AI inference is used.",
+		Methodology:  "STRIDE analysis derived from repository structure, framework manifests, route definitions, security control patterns and stored findings. Every item cites repository evidence. No AI inference is used.",
 		ThreatCounts: map[string]int{}, RiskByStride: map[string]int{},
 		Nodes: []Node{}, Edges: []Edge{}, Assets: []Asset{}, EntryPoints: []EntryPoint{},
 		Flows: []Flow{}, Controls: []Control{}, Threats: []Threat{}, Gaps: []string{},

@@ -38,9 +38,10 @@ type Completer interface {
 
 // State is the result of the AI review pass.
 type State struct {
-	Findings []model.Finding
-	Warnings []string
-	Stats    Stats
+	Findings   []model.Finding
+	Candidates []model.Finding // grounded AI review candidates before validation and dedup
+	Warnings   []string
+	Stats      Stats
 }
 
 // Stats reports what the AI layer actually did.
@@ -175,6 +176,7 @@ func RunWithOptions(ctx context.Context, opts RunOptions) State {
 					f.Verification.Notes += "AI suggestion only: this model is not benchmark-qualified, so the finding is unverified and cannot auto-reject or merge anything."
 				}
 				state.Findings = append(state.Findings, f)
+				state.Candidates = append(state.Candidates, f)
 				cl.stats.CandidatesAccepted++
 			}
 		}
@@ -1067,7 +1069,9 @@ func mergeDuplicates(ctx context.Context, cl *caller, findings []model.Finding, 
 				sameCat = false
 			}
 		}
-		if !sameFile && !sameCat {
+		// Require both the same file and the same category so a model cannot
+		// collapse unrelated issues in one file into a single finding.
+		if !sameFile || !sameCat {
 			continue
 		}
 		if primary.Metadata == nil {

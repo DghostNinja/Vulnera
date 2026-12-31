@@ -11,9 +11,9 @@ import (
 )
 
 type Options struct {
-	Excludes      []string
-	MaxFileBytes  int64
-	IncludeTests  bool
+	Excludes     []string
+	MaxFileBytes int64
+	IncludeTests bool
 }
 
 type SourceFile struct {

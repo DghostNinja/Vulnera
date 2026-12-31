@@ -1187,3 +1187,23 @@ input[type="color"] { width: 40px; height: 32px; padding: 2px; background: var(-
 .ai-usage-label { font-size: 12px; color: var(--muted, #91a0b8); letter-spacing: 0.02em; }
 .ai-usage-value { font-size: 22px; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .ai-usage-sub { font-size: 11px; color: var(--muted, #91a0b8); overflow-wrap: anywhere; }
+
+/* Scan pipeline progress */
+.scan-pipeline { display: flex; flex-direction: column; gap: 10px; }
+.scan-steps { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0; padding: 0; }
+.scan-step { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted, #91a0b8); }
+.scan-step-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--border, #33415c); background: transparent; flex: none; }
+.scan-step.done { color: var(--text, #e6edf7); }
+.scan-step.done .scan-step-dot { background: var(--good, #3ddc97); border-color: var(--good, #3ddc97); }
+.scan-step.active { color: var(--text, #e6edf7); font-weight: 600; }
+.scan-step.active .scan-step-dot { border-color: var(--accent, #6ba6ff); background: var(--accent, #6ba6ff); box-shadow: 0 0 0 4px rgba(107,166,255,0.16); animation: scan-pulse 1.4s ease-in-out infinite; }
+.scan-step.failed { color: var(--bad, #ff7b7b); font-weight: 600; }
+.scan-step.failed .scan-step-dot { background: var(--bad, #ff7b7b); border-color: var(--bad, #ff7b7b); }
+.scan-next { font-size: 13px; padding: 8px 11px; border-radius: 8px; border: 1px dashed var(--border, #33415c); color: var(--text, #e6edf7); background: rgba(107,166,255,0.06); align-self: flex-start; }
+.scan-next.done { border-style: solid; border-color: rgba(61,220,151,0.45); color: var(--good, #3ddc97); background: rgba(61,220,151,0.08); }
+.scan-next.failed { border-style: solid; border-color: rgba(255,123,123,0.45); color: var(--bad, #ff7b7b); background: rgba(255,123,123,0.08); }
+.scan-mini-next { font-size: 11px; color: var(--muted, #91a0b8); margin-top: 3px; white-space: nowrap; }
+.scan-mini-next.done { color: var(--good, #3ddc97); }
+.scan-mini-next.failed { color: var(--bad, #ff7b7b); }
+@keyframes scan-pulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(107,166,255,0.12); } 50% { box-shadow: 0 0 0 6px rgba(107,166,255,0.22); } }
+@media (max-width: 640px) { .scan-step { font-size: 12px; } .scan-next { align-self: stretch; } }

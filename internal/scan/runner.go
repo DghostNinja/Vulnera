@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"vulnera/internal/ai"
+	"vulnera/internal/aibench"
 	"vulnera/internal/aireview"
 	"vulnera/internal/engine/apisec"
 	"vulnera/internal/engine/dast"
@@ -322,10 +323,41 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		provider, modelName := opts.AI.DefaultModelIdentity()
 		allowAuto := false
 		if opts.Store != nil && provider != "" && modelName != "" {
-			if ev, err := opts.Store.LatestAIModelEval(provider, modelName); err == nil && ev != nil && ev.Passed {
-				allowAuto = true
+			ev, err := opts.Store.LatestAIModelEval(provider, modelName)
+			if err != nil || ev == nil {
+				// First scan with this provider/model: automatically run the
+				// fixed model benchmark so the AI stage can decide for itself
+				// whether this model is qualified. No button required.
+				progress(Progress{Stage: "ai-benchmark", Findings: len(verified), Overall: 0.87,
+					Message: "Checking whether the configured model passes the AI review benchmark"})
+				autoEval, bwarnings, berr := aibench.Run(ctx, aibench.DefaultDir(), opts.AI, provider, modelName, opts.AIUser, opts.ScanID)
+				if berr != nil {
+					warnings = append(warnings, fmt.Sprintf("ai quality gate: automatic model benchmark failed: %v; AI stays suggestion-only for this scan", berr))
+				} else if autoEval != nil {
+					if autoEval.ID == "" {
+						autoEval.ID = model.NewID("aie")
+					}
+					if serr := opts.Store.SaveAIModelEval(autoEval); serr != nil {
+						warnings = append(warnings, fmt.Sprintf("ai quality gate: could not save automatic benchmark result: %v", serr))
+					}
+					allowAuto = autoEval.Passed
+					verdict := "FAILED"
+					if autoEval.Passed {
+						verdict = "PASSED"
+					}
+					warnings = append(warnings, fmt.Sprintf("ai quality gate: automatic benchmark of %s %s (recall %.0f%%, precision %.0f%%, false rejections %.0f%%, safe false positives %d, %d calls)",
+						modelName, verdict, autoEval.Recall*100, autoEval.Precision*100, autoEval.FalseRejectRate*100, autoEval.SafeFalsePositives, autoEval.Calls))
+					for _, w := range bwarnings {
+						if !strings.Contains(w, "ai review: model") && !strings.Contains(w, "AI dedup") {
+							warnings = append(warnings, w)
+						}
+					}
+				}
+			} else {
+				allowAuto = ev.Passed
 			}
 		}
+		progress(Progress{Stage: "ai-review", Findings: len(verified), Overall: 0.875})
 		ar := aireview.RunWithOptions(ctx, aireview.RunOptions{
 			Root: opts.Root, Existing: verified, AI: opts.AI, UserID: opts.AIUser,
 			Excludes: opts.Config.Excludes, MaxFileBytes: opts.Config.MaxFileBytes,

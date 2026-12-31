@@ -6,6 +6,55 @@ import {
   deltaChip, labelDelta,
 } from './common.js';
 
+// scanPipeline turns a scan's current stage into ordered steps plus a clear
+// next-step line, so users can see what is running, what comes next, and when
+// everything is complete.
+function scanPipeline(sc) {
+  const ai = Boolean(sc && sc.config && sc.config.ai);
+  const steps = ai ? ['Engines', 'AI benchmark', 'AI review', 'Finalizing'] : ['Engines', 'Finalizing'];
+  const stage = String((sc && sc.stage) || 'queued').toLowerCase();
+  const status = String((sc && sc.status) || '').toLowerCase();
+  const finalStages = ['remediate', 'finalize', 'done', 'storing', 'reporting', 'complete', 'completed'];
+  let idx = 0;
+  if (ai) {
+    if (stage === 'ai-benchmark') idx = 1;
+    else if (stage === 'ai-review') idx = 2;
+    else if (finalStages.includes(stage)) idx = 3;
+  } else if (finalStages.includes(stage)) {
+    idx = 1;
+  }
+  const completed = status === 'completed';
+  const stopped = ['failed', 'cancelled', 'canceled', 'error'].includes(status);
+  let next;
+  if (completed) next = 'All stages complete';
+  else if (stopped) next = `Stopped at ${steps[idx]}`;
+  else if (status === 'queued' || stage === 'queued') next = `Queued · Next: ${steps[0]}`;
+  else if (stage === 'ai-benchmark') next = 'Next: AI review';
+  else if (idx < steps.length - 1) next = `Next: ${steps[idx + 1]}`;
+  else next = 'Finishing up';
+  return { steps, idx, completed, stopped, next, stage, status };
+}
+
+function scanPipelineStrip(sc) {
+  const p = scanPipeline(sc);
+  const list = h('ol', { class: 'scan-steps', 'aria-label': 'Scan pipeline' }, p.steps.map((label, i) => {
+    let state = 'pending';
+    if (p.completed) state = 'done';
+    else if (i < p.idx) state = 'done';
+    else if (i === p.idx) state = p.stopped ? 'failed' : (p.status === 'queued' || p.stage === 'queued' ? 'pending' : 'active');
+    return h('li', { class: `scan-step ${state}` },
+      h('span', { class: 'scan-step-dot', 'aria-hidden': 'true' }),
+      h('span', { class: 'scan-step-label' }, label));
+  }));
+  return h('div', { class: 'scan-pipeline' }, list,
+    h('div', { class: `scan-next${p.completed ? ' done' : p.stopped ? ' failed' : ''}` }, p.next));
+}
+
+function scanNextNote(sc) {
+  const p = scanPipeline(sc);
+  return h('div', { class: `scan-mini-next${p.completed ? ' done' : p.stopped ? ' failed' : ''}` }, p.next);
+}
+
 // uploadArchive posts a multipart file (plus optional text fields) to a
 // Vulnera import endpoint. api() JSON-encodes bodies, so this uses fetch
 // directly while keeping the CSRF header and cookie credentials.
@@ -377,7 +426,7 @@ export async function renderProjectDetail(root, ctx, id) {
         (sc.types || []).map((t) => labelEngine(t)).join(', ') || 'n/a',
         sc.trigger === 'app_run' ? h('span', { class: 'chip plain', style: 'margin-left:6px' }, 'Live app scan') : null,
       ));
-      row.appendChild(h('td', {}, statusChip(sc.status)));
+      row.appendChild(h('td', {}, statusChip(sc.status), scanNextNote(sc)));
       row.appendChild(h('td', {}, h('div', { class: 'progress', title: `${pct}%` }, h('div', { class: 'progress-bar', style: { width: `${pct}%` } }))));
       row.appendChild(h('td', { class: 'num' }, fmtInt(sc.summary ? sc.summary.total : 0)));
       row.appendChild(h('td', { class: 'num' }, sc.summary ? fmtNumber1(sc.summary.risk_score) : 'n/a'));
@@ -699,7 +748,7 @@ export async function renderScans(root, ctx) {
             sc.trigger === 'app_run' ? h('span', { class: 'chip plain', style: 'margin-left:6px' }, 'Live app scan') : null,
           ));
           row.appendChild(h('td', {}, h('span', { class: 'mono' }, truncate(sc.target || sc.path || 'n/a', 40))));
-          row.appendChild(h('td', {}, statusChip(sc.status)));
+          row.appendChild(h('td', {}, statusChip(sc.status), scanNextNote(sc)));
           row.appendChild(h('td', {}, h('div', { class: 'progress', title: `${pct}%` }, h('div', { class: 'progress-bar', style: { width: `${pct}%` } }))));
           row.appendChild(h('td', { class: 'num' }, fmtInt(sc.summary ? sc.summary.total : 0)));
           row.appendChild(h('td', { class: 'num' }, sc.summary ? fmtNumber1(sc.summary.risk_score) : 'n/a'));
@@ -926,7 +975,7 @@ export async function renderScanDetail(root, ctx, id) {
         findingsNode = h('div', { class: 'table-wrap' }, h('table', { class: 'data-table' }, thead, tbody));
       }
 
-      const scanCards = [metrics];
+      const scanCards = [metrics, card('Pipeline status', scanPipelineStrip(sc), { subtitle: scanPipeline(sc).next })];
       if (sc.ai_usage && sc.ai_usage.calls > 0) {
         const u = sc.ai_usage;
         const usageCell = (label, value, sub) => h('div', { class: 'ai-usage-cell' },

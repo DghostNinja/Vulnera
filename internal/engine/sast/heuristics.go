@@ -10,14 +10,14 @@ import (
 )
 
 type routeInfo struct {
-	File       string
-	Line       int
-	Method     string
-	Path       string
-	Auth       bool
-	Handler    string
-	BodyStart  int
-	BodyEnd    int
+	File      string
+	Line      int
+	Method    string
+	Path      string
+	Auth      bool
+	Handler   string
+	BodyStart int
+	BodyEnd   int
 }
 
 var authWordsRe = regexp.MustCompile(`(?i)(login_required|jwt_required|auth_required|requires_auth|require_auth|requireAuth|isAuthenticated|ensureAuth|authenticate|authorize|check_auth|verify_token|verifyToken|permission_required|roles_required|PreAuthorize|Secured|RolesAllowed|current_user|req\.user|request\.user|SecurityContext|middleware\s*\(\s*['"]auth)`)
@@ -504,12 +504,12 @@ func runRouteHeuristics(f *fileutil.SourceFile, idx *funcIndex, findings map[str
 				addHeuristicFinding(findings, f, rule, r.Line, routeLine,
 					fmt.Sprintf("route %s %s", strings.ToUpper(r.Method), r.Path),
 					regexp.QuoteMeta(r.Path), model.StatusNeedsInvestigation, false, map[string]any{
-						"route":         r.Path,
-						"method":        strings.ToUpper(r.Method),
-						"handler":       r.Handler,
-						"handler_start": r.BodyStart,
-						"handler_end":   r.BodyEnd,
-						"route_line":    r.Line,
+						"route":          r.Path,
+						"method":         strings.ToUpper(r.Method),
+						"handler":        r.Handler,
+						"handler_start":  r.BodyStart,
+						"handler_end":    r.BodyEnd,
+						"route_line":     r.Line,
 						"verify_pattern": regexp.QuoteMeta(r.Path),
 					})
 			}

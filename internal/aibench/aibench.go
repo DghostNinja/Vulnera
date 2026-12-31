@@ -111,7 +111,11 @@ func matchExpected(f model.Finding, e Expected) bool {
 // Run exercises one provider/model against the bundled AI review benchmark.
 // It never marks any finding confirmed; it only scores the model's review,
 // validation and dedup behaviour so the quality gate has real evidence.
-func Run(ctx context.Context, dir string, comp aireview.Completer, provider, modelName, userID string) (*model.AIModelEval, []string, error) {
+func Run(ctx context.Context, dir string, comp aireview.Completer, provider, modelName, userID string, scanID ...string) (*model.AIModelEval, []string, error) {
+	sid := ""
+	if len(scanID) > 0 {
+		sid = scanID[0]
+	}
 	if comp == nil || !comp.HasUsableProvider() {
 		return nil, nil, fmt.Errorf("no usable AI provider configured")
 	}
@@ -140,7 +144,7 @@ func Run(ctx context.Context, dir string, comp aireview.Completer, provider, mod
 	root := filepath.Join(dir, "fixtures")
 	state := aireview.RunWithOptions(ctx, aireview.RunOptions{
 		Root: root, Existing: seeded, AI: comp, UserID: userID, Excludes: []string{".git"},
-		MaxFileBytes: 1 << 20, AllowAutoValidation: true, Provider: provider, Model: modelName,
+		MaxFileBytes: 1 << 20, AllowAutoValidation: true, Provider: provider, Model: modelName, ScanID: sid,
 	})
 	elapsed := time.Since(start)
 
@@ -151,7 +155,7 @@ func Run(ctx context.Context, dir string, comp aireview.Completer, provider, mod
 	for _, f := range gt.SafeFiles {
 		safeSet[filepath.ToSlash(f)] = true
 	}
-	for _, f := range state.Findings {
+	for _, f := range state.Candidates {
 		if f.Engine != aireview.EngineAI {
 			continue
 		}
