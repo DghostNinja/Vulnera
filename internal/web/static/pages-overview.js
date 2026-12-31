@@ -1,6 +1,7 @@
 import {
   api, h, pageHeader, card, emptyState, errorState, fmtInt, fmtNumber1, fmtPct,
   labelEngine, selectEl, SEVERITY_ORDER, SEVERITY_COLORS, PALETTE,
+  severityChip, truncate,
 } from './common.js';
 import { barChartHorizontal, groupedBarChart, lineChart, donutChart } from './charts.js';
 
@@ -273,6 +274,8 @@ export async function renderOverview(root, ctx) {
   );
   const hasDependencies = depTotal > 0 || componentItems.length > 0;
 
+  const cveBody = renderCVEExposure(data.cve, projectQuery);
+
   const projectOptions = [{ value: '', label: 'All projects' }].concat(
     projects.map((p) => ({ value: p.id, label: p.name || p.id })),
   );
@@ -292,6 +295,10 @@ export async function renderOverview(root, ctx) {
     ]),
     kpis,
     h('div', { class: 'overview-summary-grid' }, postureCard, verificationCard),
+    card('CVE exposure', cveBody, {
+      subtitle: 'Known CVEs in project dependencies, threat-intel sources, exploit status and remediation',
+      className: 'cve-card',
+    }),
     h('div', { class: 'overview-chart-grid' },
       chartCard('Severity breakdown', 'Open findings by severity', severityBody, severityTotal > 0, 'No open findings by severity yet.'),
       chartCard('Scan risk trend', 'Average risk score per day with completed scans over the last 14 days', riskChart, riskPoints.length > 0, 'No scan risk history yet. Run a scan to record a posture score.'),
@@ -302,5 +309,99 @@ export async function renderOverview(root, ctx) {
       chartCard('Findings by project', 'Total findings recorded per project', projectChart, hasProjects, 'No findings recorded for projects yet.'),
       chartCard('Dependencies', 'Open SCA findings by severity and top vulnerable components', depBody, hasDependencies, 'No dependency risk data yet.'),
     ),
+  );
+}
+
+
+function renderCVEExposure(cve, projectQuery) {
+  if (!cve || !cve.items || cve.items.length === 0) {
+    return emptyState('No CVEs detected in dependencies. Run a dependency (SCA) scan with threat intel synced to populate CVE data.', true);
+  }
+  const t = cve.totals || {};
+  const stat = (label, value, cls) => {
+    const v = Number(value) || 0;
+    return h('div', { class: `cve-stat ${v > 0 ? (cls || '') : ''}` },
+      h('div', { class: 'cve-stat-value' }, fmtInt(v)),
+      h('div', { class: 'cve-stat-label' }, label),
+    );
+  };
+  const stats = h('div', { class: 'cve-stats' },
+    stat('Unique CVEs', t.unique),
+    stat('Critical', t.critical, 'cve-critical'),
+    stat('High', t.high, 'cve-high'),
+    stat('CISA KEV', t.kev, 'cve-kev'),
+    stat('Exploit known', t.exploited, 'cve-exploited'),
+    stat('Projects affected', t.projects),
+    stat('Findings', t.findings),
+  );
+  const sourceChips = (cve.sources || []).length
+    ? h('div', { class: 'cve-sources' },
+      h('span', { class: 'cve-sources-label' }, 'Intel sources'),
+      ...(cve.sources || []).map((src) => h('span', { class: 'chip plain' }, `${src.name} ${fmtInt(src.count)}`)),
+    )
+    : null;
+
+  // Per-project exposure table.
+  const projectRows = (cve.by_project || []).map((p) => h('tr', {},
+    h('td', { 'data-label': 'Project' }, h('a', { class: 'cve-project-link', href: `#/projects/${encodeURIComponent(p.project_id)}` }, p.project_name || p.project_id)),
+    h('td', { class: 'num', 'data-label': 'CVEs' }, fmtInt(p.cves)),
+    h('td', { class: 'num', 'data-label': 'Critical' }, fmtInt(p.critical)),
+    h('td', { class: 'num', 'data-label': 'High' }, fmtInt(p.high)),
+    h('td', { class: 'num', 'data-label': 'CISA KEV' }, fmtInt(p.kev)),
+    h('td', { class: 'num', 'data-label': 'Exploited' }, fmtInt(p.exploited)),
+    h('td', { class: 'mono', 'data-label': 'Top CVE' }, p.top_cve || '-'),
+  ));
+  const projectTable = projectRows.length
+    ? h('div', { class: 'table-wrap cve-project-table' },
+      h('table', { class: 'data-table' },
+        h('thead', {}, h('tr', {},
+          h('th', {}, 'Project'), h('th', { class: 'num' }, 'CVEs'), h('th', { class: 'num' }, 'Critical'),
+          h('th', { class: 'num' }, 'High'), h('th', { class: 'num' }, 'KEV'), h('th', { class: 'num' }, 'Exploited'),
+          h('th', {}, 'Top CVE'),
+        )),
+        h('tbody', {}, projectRows),
+      ))
+    : null;
+
+  // CVE list table (top 25, sorted by exploit status then severity).
+  const shown = (cve.items || []).slice(0, 25);
+  const cveRows = shown.map((c) => {
+    const pkgs = (c.packages || []).map((p) => `${p.name} ${p.version}${(p.fixed_version || c.fixed_version) ? ` (fix: ${p.fixed_version || c.fixed_version})` : ''}`).join(', ');
+    const projNames = (c.projects || []).map((p) => p.name || p.id).join(', ');
+    const flags = [];
+    if (c.kev) flags.push(h('span', { class: 'cve-flag kev', title: 'Listed in CISA Known Exploited Vulnerabilities' }, 'CISA KEV'));
+    if (c.exploited) flags.push(h('span', { class: 'cve-flag exploited', title: 'Known exploit availability in intelligence data' }, 'Exploit known'));
+    for (const src of (c.sources || [])) flags.push(h('span', { class: 'chip plain' }, src));
+    return h('tr', {},
+      h('td', { 'data-label': 'CVE' },
+        h('div', { class: 'mono cve-id' }, c.cve),
+        (c.aliases || []).length ? h('div', { class: 'cell-sub cve-aliases', title: (c.aliases || []).join(', ') }, truncate((c.aliases || []).join(', '), 34)) : null,
+      ),
+      h('td', { 'data-label': 'Finding' },
+        h('div', { class: 'cell-main' }, truncate(c.title || c.cve, 140)),
+        h('div', { class: 'cell-sub' }, c.type || 'Vulnerable dependency'),
+      ),
+      h('td', { 'data-label': 'Severity' }, severityChip(c.severity)),
+      h('td', { class: 'cve-package', 'data-label': 'Package' }, truncate(pkgs || 'n/a', 60)),
+      h('td', { 'data-label': 'Projects' }, truncate(projNames || 'n/a', 60)),
+      h('td', { 'data-label': 'Intel' }, h('div', { class: 'cve-flags' }, flags.length ? flags : h('span', { class: 'cell-sub' }, 'n/a'))),
+      h('td', { class: 'cve-remediation', 'data-label': 'Remediation' }, c.remediation || 'Update the dependency to a patched version.'),
+    );
+  });
+  const cveTable = h('div', { class: 'table-wrap cve-list-table' },
+    h('table', { class: 'data-table' },
+      h('thead', {}, h('tr', {},
+        h('th', {}, 'CVE'), h('th', {}, 'Name and type'), h('th', {}, 'Severity'),
+        h('th', {}, 'Package'), h('th', {}, 'Projects'), h('th', {}, 'Intel'), h('th', {}, 'Remediation'),
+      )),
+      h('tbody', {}, cveRows),
+    ));
+
+  return h('div', { class: 'cve-exposure' },
+    stats,
+    sourceChips,
+    projectTable,
+    h('div', { class: 'section-label' }, `CVEs detected (${fmtInt((cve.items || []).length)}${(cve.items || []).length > 25 ? ', top 25 shown' : ''})`),
+    cveTable,
   );
 }

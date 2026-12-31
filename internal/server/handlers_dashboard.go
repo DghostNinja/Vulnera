@@ -6,8 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"vulnera/internal/cve"
 	"vulnera/internal/engine/tools"
 	"vulnera/internal/model"
+	"vulnera/internal/store"
 )
 
 func projectScope(alias string, ids []string, admin bool) (string, []any) {
@@ -346,6 +348,29 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	if data.RecentScans == nil {
 		data.RecentScans = []model.Scan{}
 	}
+	// CVE exposure: aggregate open dependency findings into CVE-centric rows
+	// enriched with advisory intel and CISA KEV data.
+	cveFilter := store.FindingFilter{Limit: 5000, Sort: "severity"}
+	if projectFilter != "" {
+		cveFilter.ProjectID = projectFilter
+	} else if !admin {
+		cveFilter.ProjectIDs = ids
+	}
+	cveFindings, _, _ := s.store.ListFindings(cveFilter)
+	projectNames := map[string]string{}
+	for _, p := range projects {
+		if admin || contains(ids, p.ID) {
+			projectNames[p.ID] = p.Name
+		}
+	}
+	advisories, _ := s.store.ListAdvisories(5000)
+	kevList, _ := s.store.KEVList(5000)
+	exposure := cve.Aggregate(cveFindings, cve.Options{
+		ProjectNames: projectNames,
+		Advisories:   advisories,
+		KEV:          kevList,
+	})
+	data.CVE = &exposure
 	writeJSON(w, http.StatusOK, data)
 }
 

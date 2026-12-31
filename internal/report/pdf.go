@@ -558,6 +558,9 @@ func (b *pdfBuilder) drawSummary() {
 	// Compliance mapping
 	b.drawCompliance()
 
+	// CVE exposure
+	b.drawCVEs()
+
 	// Top concerns table for executive
 	if doc.Kind != KindTechnical {
 		b.subHeading("Top concerns")
@@ -1251,4 +1254,89 @@ func (b *pdfBuilder) drawProofBlock(p *model.Proof) {
 		b.paragraphAt(pdfML+2, "Safe GET request, replayable from the finding page.", "F1", 7.8, rgbFromRGB(0.35, 0.39, 0.45), pdfContentW-4, 11)
 		b.y += 2
 	}
+}
+
+// drawCVEs renders the CVE exposure section in the executive summary.
+func (b *pdfBuilder) drawCVEs() {
+	doc := b.doc
+	if len(doc.CVEs) == 0 {
+		return
+	}
+	ink := rgbFromRGB(0.11, 0.15, 0.2)
+	muted := rgbFromRGB(0.29, 0.33, 0.39)
+	lineC := rgbFromRGB(0.88, 0.9, 0.93)
+	kev, exploited := 0, 0
+	for _, c := range doc.CVEs {
+		if c.KEV {
+			kev++
+		}
+		if c.Exploited {
+			exploited++
+		}
+	}
+	b.subHeading("CVE exposure")
+	b.paragraph(fmt.Sprintf("%d unique CVE(s) affect dependencies in this scan. %d listed in CISA KEV, %d with known exploit availability.", len(doc.CVEs), kev, exploited), "F1", 8.2, muted, pdfContentW, 11.5)
+	b.y += 4
+	for _, c := range doc.CVEs {
+		// Precompute wrapped lines so the block never breaks badly.
+		titleLines := wrapText(c.Title, "F2", 8.6, pdfContentW-96)
+		if len(titleLines) == 0 {
+			titleLines = []string{c.Type}
+		}
+		typeLine := "Type: " + c.Type
+		var pkgParts []string
+		for _, pk := range c.Packages {
+			part := pk.Name + " " + pk.Version
+			if pk.FixedVersion != "" {
+				part += " (fixed " + pk.FixedVersion + ")"
+			}
+			pkgParts = append(pkgParts, part)
+		}
+		if len(pkgParts) == 0 && c.FixedVersion != "" {
+			pkgParts = append(pkgParts, "fixed in "+c.FixedVersion)
+		}
+		pkgLine := "Affected package: " + strings.Join(pkgParts, ", ")
+		pkgLines := wrapText(pkgLine, "F1", 7.9, pdfContentW-16)
+		remLines := wrapText("Remediation: "+nonEmpty(c.Remediation, "Update the dependency to a patched version."), "F1", 7.9, pdfContentW-16)
+		blockH := 16 + float64(len(titleLines))*11 + 12 + float64(len(pkgLines)+len(remLines))*10.5 + 8
+		if b.room() < blockH {
+			b.addPage(false)
+		}
+		y0 := b.y
+		b.fillRect(pdfML, y0, 3, blockH, rgbFromHex(severityColor(c.Severity)))
+		// ID + severity badge on the first line.
+		bx := pdfML + 12
+		b.text(bx, y0+11, c.CVE, "F2", 9, ink)
+		badgeX := bx + pdfTextWidth(c.CVE, "F2", 9) + 8
+		sevLabel := strings.ToUpper(c.Severity)
+		sevW := pdfTextWidth(sevLabel, "F2", 6.4) + 12
+		b.fillRect(badgeX, y0+2, sevW, 11, rgbFromHex(severityColor(c.Severity)))
+		b.textCenter(badgeX+sevW/2, y0+10, sevLabel, "F2", 6.4, pdfRGB{1, 1, 1})
+		tagX := badgeX + sevW + 6
+		if c.KEV {
+			b.text(tagX, y0+11, "KEV", "F2", 7, rgbFromRGB(0.5, 0.12, 0.09))
+			tagX += pdfTextWidth("KEV", "F2", 7) + 8
+		}
+		if c.Exploited {
+			b.text(tagX, y0+11, "EXPLOITED", "F2", 7, rgbFromRGB(0.42, 0.27, 0.06))
+		}
+		ty := y0 + 24
+		for _, ln := range titleLines {
+			b.text(bx, ty, ln, "F2", 8.6, ink)
+			ty += 11
+		}
+		b.text(bx, ty, typeLine, "F1", 7.9, muted)
+		ty += 11
+		for _, ln := range pkgLines {
+			b.text(bx, ty, ln, "F1", 7.9, ink)
+			ty += 10.5
+		}
+		for _, ln := range remLines {
+			b.text(bx, ty, ln, "F1", 7.9, ink)
+			ty += 10.5
+		}
+		b.line(pdfML, y0+blockH, pdfW-pdfMR, y0+blockH, 0.4, lineC)
+		b.y = y0 + blockH + 6
+	}
+	b.y += 6
 }

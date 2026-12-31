@@ -9,8 +9,4 @@ data
 *.db-wal
 *.db-shm
 *.log
-PROJECT_SPEC.md
-DECISIONS.md
-DESIGN.md
-PHASE_C_QA.md
 benchmarks/baseline.json

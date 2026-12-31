@@ -53,6 +53,10 @@ After signing in you land on the Overview page.
 
 Use the **Project** selector at the top of Overview to scope every number and chart to one project. Choose "All projects" to go back to the global view.
 
+![CVE exposure dashboard](img/15-cve-dashboard.png)
+
+The **CVE exposure** card lists known CVEs in project dependencies: unique CVE count, critical/high totals, CISA KEV and known-exploit counts, intel sources, a per-project summary and a CVE table with the CVE ID and aliases, CVE name and vulnerability type, severity, affected package with fixed version, affected projects, intel flags, and plain remediation text. It respects the project filter and looks the same on mobile (rows stack into labelled cards).
+
 ## 3. Create users and roles
 
 Go to **Settings** and scroll to **Users**. Administrators and analysts can work with projects; only administrators can manage users, keys and settings.
@@ -229,9 +233,11 @@ Vulnera builds a STRIDE model from repository evidence: detected stack and frame
 
 ## 10. Reports, CI/CD and CLI
 
-**Reports** exports executive or technical reports as JSON, SARIF, CSV, Markdown, HTML, XML or PDF. The HTML and PDF reports are client-ready documents: a branded cover with severity cards, an executive summary with KPI cards, severity and status charts, remediation priorities, methodology note, optional baseline comparison, a top concerns table for executives, and a full findings register for technical readers with code excerpts, structured remediation, verification checks and pass/fail evidence. Reports use your organisation name and accent colour from Settings, so they carry your brand rather than looking like a raw tool dump.
+**Reports** exports executive or technical reports as JSON, SARIF, CSV, Markdown, HTML, XML, PDF or a CycloneDX SBOM. The HTML and PDF reports are client-ready documents: a branded cover with severity cards, an executive summary with KPI cards, severity and status charts, remediation priorities, methodology note, OWASP Top 10 compliance mapping, a CVE exposure table (CVE, name/type, severity, package, fixed version, remediation, known-exploit flag), optional baseline comparison, a top concerns table for executives, and a full findings register for technical readers with code excerpts, structured remediation, verification checks and pass/fail evidence. Reports use your organisation name and accent colour from Settings, so they carry your brand rather than looking like a raw tool dump.
 
 ![Executive report](img/12-report-executive.png)
+
+![CVE exposure in a report](img/16-cve-report.png)
 
 ![Technical report](img/13-report-technical.png)
 

@@ -21,7 +21,8 @@ New to security tooling? That is fine. This page walks through everything you ne
 - **Verification**: each finding is re-checked and labelled. Only real evidence makes a finding "Confirmed".
 - **Threat modelling**: builds a threat model (STRIDE) for each project from the code, with a graph of assets, entry points, data stores and controls.
 - **AI (optional)**: start with the local options (Ollama or a local OpenAI-compatible server) so code never leaves your machine, or connect your own self-hosted model or gateway. External APIs such as OpenCode Go with DeepSeek are also supported but send data to a third party you do not control; see the AI data warning above. AI can review findings for false positives and draft investigation notes. It can only downgrade a finding to Rejected, never confirm one. All requests are redacted first and logged. A monthly AI budget cap can block external spend while leaving local models working.
-- **Reports and CI**: export JSON, SARIF, CSV, Markdown, HTML, XML, PDF or a CycloneDX SBOM, with OWASP Top 10 compliance mapping in reports. The HTML and PDF reports are styled, client-ready documents with a cover page, executive summary, charts, remediation priorities and full technical findings under your organisation's name and colour. Use the CLI in pipelines too.
+- **CVE exposure dashboard**: the Overview page has a CVE intelligence card showing unique CVEs, per-project exposure counts, vulnerability type/name, severity, affected package and fixed version, intel sources (OSV, NVD, CISA KEV, GitHub Advisory, Trivy DB, built-in SCA), exploit status, and remediation. The same CVE table is included in executive and technical reports.
+- **Reports and CI**: export JSON, SARIF, CSV, Markdown, HTML, XML, PDF or a CycloneDX SBOM, with OWASP Top 10 compliance mapping and CVE exposure in reports. The HTML and PDF reports are styled, client-ready documents with a cover page, executive summary, charts, remediation priorities and full technical findings under your organisation's name and colour. Use the CLI in pipelines too.
 - **Dashboard**: a web interface with projects, scans, findings, filters, bulk actions, threat models, AI chat, audit log and settings.
 
 ## Install and start
@@ -205,4 +206,4 @@ Use one service at a time on a data volume. The tools image targets linux/amd64.
     go test -count=1 ./...
     ./vulnera benchmark
 
-The codebase is Go with only two outside dependencies (`mattn/go-sqlite3` and `yaml.v3`). The dashboard is plain embedded JavaScript and CSS with no build step. Specification and design documents are in `PROJECT_SPEC.md`, `DESIGN.md`, `DECISIONS.md` and `PHASE_C_QA.md`.
+The codebase is Go with only two outside dependencies (`mattn/go-sqlite3` and `yaml.v3`). The dashboard is plain embedded JavaScript and CSS with no build step. User and operator documentation lives in `doc/docs.md`.

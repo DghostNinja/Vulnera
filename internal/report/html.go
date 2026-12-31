@@ -268,6 +268,9 @@ pre{margin:0 0 10px;padding:12px 14px;background:#0f172a;color:#e2e8f0;border-ra
 	// Compliance mapping
 	writeHTMLCompliance(&b, doc)
 
+	// CVE exposure
+	writeHTMLCVEs(&b, doc)
+
 	// Baseline comparison
 	if doc.Baseline != nil && doc.Baseline.Summary != nil {
 		b.WriteString("<div class=\"section\"><h3>Comparison with baseline</h3>\n<div class=\"panel soft\">\n")
@@ -596,6 +599,54 @@ func writeHTMLCompliance(b *strings.Builder, doc *Document) {
 			sev = fmt.Sprintf("<span class=\"sev-badge\" style=\"background:%s\">%s</span>", severityColor(row.Highest), strings.ToUpper(row.Highest))
 		}
 		fmt.Fprintf(b, "<tr><td class=\"mono\">%s</td><td>%s</td><td>%d</td><td>%d</td><td>%s</td></tr>\n", esc(row.Control), esc(row.Name), row.Findings, row.Open, sev)
+	}
+	b.WriteString("</tbody></table></div>\n</div>\n")
+}
+
+// writeHTMLCVEs renders the CVE exposure table: IDs, names/types, packages,
+// exploit intelligence and remediation, matching the dashboard CVE view.
+func writeHTMLCVEs(b *strings.Builder, doc *Document) {
+	if len(doc.CVEs) == 0 {
+		return
+	}
+	esc := html.EscapeString
+	kev, exploited := 0, 0
+	for _, c := range doc.CVEs {
+		if c.KEV {
+			kev++
+		}
+		if c.Exploited {
+			exploited++
+		}
+	}
+	b.WriteString("<div class=\"section\"><h3>CVE exposure</h3>\n")
+	fmt.Fprintf(b, "<p class=\"sub\">%d unique CVEs affect dependencies in this scan. %d listed in CISA KEV, %d with known exploit availability.</p>\n", len(doc.CVEs), kev, exploited)
+	b.WriteString("<div class=\"tbl-wrap\"><table><thead><tr><th style=\"width:130px\">CVE</th><th>CVE name and type</th><th style=\"width:84px\">Severity</th><th style=\"width:210px\">Package and fix</th><th>Remediation</th></tr></thead><tbody>\n")
+	for _, c := range doc.CVEs {
+		var pkgs []string
+		for _, p := range c.Packages {
+			line := esc(p.Name)
+			if p.Version != "" {
+				line += " " + esc(p.Version)
+			}
+			if p.FixedVersion != "" {
+				line += " -> " + esc(p.FixedVersion)
+			}
+			pkgs = append(pkgs, line)
+		}
+		badges := ""
+		if c.KEV {
+			badges += " <span class=\"st-chip st-confirmed\">KEV</span>"
+		}
+		if c.Exploited {
+			badges += " <span class=\"st-chip st-potential\">Exploited</span>"
+		}
+		typeLine := esc(c.Type)
+		if typeLine == "" {
+			typeLine = "Vulnerable dependency"
+		}
+		fmt.Fprintf(b, "<tr><td class=\"mono\" style=\"white-space:nowrap\"><strong>%s</strong>%s</td><td><strong>%s</strong><div class=\"sub\">%s</div></td><td><span class=\"sev-badge\" style=\"background:%s\">%s</span></td><td class=\"loc\" style=\"white-space:nowrap\">%s</td><td>%s</td></tr>\n",
+			esc(c.CVE), badges, esc(c.Title), typeLine, severityColor(c.Severity), esc(strings.ToUpper(c.Severity)), strings.Join(pkgs, "<br>"), esc(c.Remediation))
 	}
 	b.WriteString("</tbody></table></div>\n</div>\n")
 }

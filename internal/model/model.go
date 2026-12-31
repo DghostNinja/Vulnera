@@ -540,6 +540,7 @@ type DashboardData struct {
 	Benchmark     *BenchmarkRun   `json:"benchmark,omitempty"`
 	AIMode        AIMode          `json:"ai_mode"`
 	ToolStatus    []ToolStatus    `json:"tool_status"`
+	CVE           *CVEExposure    `json:"cve,omitempty"`
 }
 
 type DashboardTotals struct {

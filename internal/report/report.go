@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"vulnera/internal/cve"
 	"vulnera/internal/model"
 )
 
@@ -138,6 +139,7 @@ type Document struct {
 	Posture     string          `json:"posture"`
 	Baseline    *model.Scan     `json:"baseline,omitempty"`
 	Compliance  []ComplianceRow `json:"compliance,omitempty"`
+	CVEs        []model.CVEInfo `json:"cves,omitempty"`
 }
 
 type ComplianceRow struct {
@@ -231,6 +233,12 @@ func prepareDocument(kind string, in Input) *Document {
 		return doc.Priorities[i].Category < doc.Priorities[j].Category
 	})
 	doc.Compliance = buildCompliance(findings)
+	cveNames := map[string]string{}
+	if doc.Project != nil && doc.Project.ID != "" {
+		cveNames[doc.Project.ID] = doc.Project.Name
+	}
+	exposure := cve.Aggregate(findings, cve.Options{ProjectNames: cveNames})
+	doc.CVEs = exposure.Items
 	return doc
 }
 

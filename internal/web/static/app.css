@@ -985,3 +985,119 @@ input[type="color"] { width: 40px; height: 32px; padding: 2px; background: var(-
   .ai-warning { padding: 10px 12px; font-size: 13px; border-radius: 4px; margin-bottom: 12px; }
   .ai-warning-title { font-size: 13px; }
 }
+
+
+/* CVE exposure (dashboard wallpaper-style CVE intelligence card) */
+.cve-exposure { display: flex; flex-direction: column; gap: 12px; }
+.cve-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.cve-stat { border: 1px solid var(--border, #2a3342); border-radius: 6px; padding: 10px 12px; background: var(--panel, rgba(255,255,255,0.02)); min-width: 0; }
+.cve-stat-value { font-size: 20px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cve-stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #93a1b5); margin-top: 3px; }
+.cve-critical .cve-stat-value { color: #e05252; }
+.cve-high .cve-stat-value { color: #f08c4b; }
+.cve-kev .cve-stat-value { color: #ff6b6b; }
+.cve-exploited .cve-stat-value { color: #f5b942; }
+.cve-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cve-sources-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #93a1b5); margin-right: 2px; }
+.cve-project-table { max-width: 760px; }
+.cve-list-table { overflow-x: auto; }
+.cve-list-table table { min-width: 900px; }
+.cve-id { font-weight: 700; }
+.cve-package { max-width: 220px; }
+.cve-remediation { max-width: 320px; font-size: 12px; line-height: 1.45; }
+.cve-flags { display: flex; flex-wrap: wrap; gap: 4px; max-width: 190px; }
+.cve-flag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 6px; border-radius: 3px; white-space: nowrap; }
+.cve-flag.kev { background: rgba(224, 82, 82, 0.16); color: #ff8a8a; border: 1px solid rgba(224, 82, 82, 0.45); }
+.cve-flag.exploited { background: rgba(245, 185, 66, 0.14); color: #f5b942; border: 1px solid rgba(245, 185, 66, 0.4); }
+.cve-project-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 640px) {
+  .cve-stats { grid-template-columns: repeat(2, 1fr); }
+  .cve-stat-value { font-size: 18px; }
+  .cve-project-table { max-width: 100%; }
+}
+
+/* CVE exposure refinements: nowrap IDs, top aligned cells, mobile stacked cards */
+.cve-list-table td, .cve-project-table td { vertical-align: top; }
+.cve-project-table td.num { text-align: right; }
+.cve-id, .cve-aliases { white-space: nowrap; overflow-wrap: normal; }
+.cve-list-table td:first-child { min-width: 148px; }
+.cve-list-table th:nth-child(2), .cve-list-table td:nth-child(2) { min-width: 200px; }
+.cve-list-table th:nth-child(3), .cve-list-table td:nth-child(3) { width: 86px; }
+.cve-list-table th:nth-child(4), .cve-list-table td:nth-child(4) { min-width: 170px; }
+.cve-list-table th:nth-child(5), .cve-list-table td:nth-child(5) { min-width: 90px; }
+.cve-list-table th:nth-child(6), .cve-list-table td:nth-child(6) { min-width: 150px; }
+.cve-list-table th:nth-child(7), .cve-list-table td:nth-child(7) { min-width: 240px; }
+.cve-package { white-space: normal; overflow-wrap: anywhere; }
+.cve-flags .chip { white-space: nowrap; }
+@media (max-width: 760px) {
+  .cve-stats { grid-template-columns: repeat(2, 1fr); }
+  .cve-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .cve-project-table, .cve-list-table { overflow-x: visible; }
+  .cve-project-table table, .cve-list-table table { min-width: 0; width: 100%; }
+  .cve-project-table thead, .cve-list-table thead { display: none; }
+  .cve-project-table, .cve-project-table tbody, .cve-project-table tr, .cve-project-table td,
+  .cve-list-table, .cve-list-table tbody, .cve-list-table tr, .cve-list-table td { display: block; width: 100%; }
+  .cve-project-table tr, .cve-list-table tr {
+    border: 1px solid var(--border, #222833);
+    border-radius: 6px;
+    margin: 0 0 10px;
+    padding: 8px 10px;
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .cve-project-table td, .cve-list-table td {
+    border: 0;
+    padding: 4px 0;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    text-align: left !important;
+    white-space: normal;
+  }
+  .cve-project-table td::before, .cve-list-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--muted, #93a1b5);
+    margin-bottom: 2px;
+  }
+  .cve-id { white-space: nowrap; overflow-x: auto; }
+  .cve-aliases { white-space: normal; overflow-wrap: anywhere; }
+  .cve-flags { max-width: none; }
+  .cve-list-table td:first-child { min-width: 0 !important; }
+  .cve-table-scroll-note { display: none; }
+}
+
+@media (max-width: 760px) {
+  .cve-project-table table, .cve-list-table table { display: block; width: 100%; min-width: 0; }
+  .cve-list-table thead, .cve-list-table tbody, .cve-list-table tr, .cve-list-table td,
+  .cve-project-table thead, .cve-project-table tbody, .cve-project-table tr, .cve-project-table td { display: block; width: 100%; }
+}
+
+/* Final CVE table layout overrides: fit desktop width, stack cleanly on mobile */
+.cve-list-table { overflow-x: auto; }
+.cve-list-table table { width: 100%; min-width: 0; table-layout: fixed; }
+.cve-list-table th:nth-child(1), .cve-list-table td:nth-child(1) { width: 15%; min-width: 0; }
+.cve-list-table th:nth-child(2), .cve-list-table td:nth-child(2) { width: 22%; min-width: 0; }
+.cve-list-table th:nth-child(3), .cve-list-table td:nth-child(3) { width: 8%; min-width: 0; }
+.cve-list-table th:nth-child(4), .cve-list-table td:nth-child(4) { width: 16%; min-width: 0; }
+.cve-list-table th:nth-child(5), .cve-list-table td:nth-child(5) { width: 9%; min-width: 0; }
+.cve-list-table th:nth-child(6), .cve-list-table td:nth-child(6) { width: 12%; min-width: 0; }
+.cve-list-table th:nth-child(7), .cve-list-table td:nth-child(7) { width: 18%; min-width: 0; }
+.cve-list-table td { overflow-wrap: anywhere; }
+.cve-list-table .cve-id, .cve-list-table .cve-aliases { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) {
+  .cve-list-table thead, .cve-project-table thead { display: none !important; }
+  .cve-list-table, .cve-project-table { overflow-x: hidden !important; max-width: 100%; }
+  .cve-list-table table, .cve-project-table table { display: block !important; width: 100% !important; table-layout: auto; }
+  .cve-list-table td, .cve-project-table td { width: 100% !important; max-width: 100% !important; }
+  .cve-list-table .cve-id { white-space: nowrap; }
+  .cve-list-table .cve-aliases { white-space: normal; overflow-wrap: anywhere; }
+}
+
+@media (max-width: 760px) {
+  .cve-list-table td, .cve-project-table td { height: auto !important; min-height: 0 !important; padding: 6px 0 !important; line-height: 1.45; }
+  .cve-list-table td::before, .cve-project-table td::before { margin-bottom: 3px; }
+  .cve-list-table tr, .cve-project-table tr { height: auto !important; }
+  .cve-list-table .cell-main, .cve-list-table .cve-remediation { line-height: 1.45; }
+}

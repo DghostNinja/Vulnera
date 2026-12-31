@@ -102,6 +102,29 @@ func buildMarkdown(doc *Document) ([]byte, error) {
 	}
 	b.WriteString("\n")
 
+	if len(doc.CVEs) > 0 {
+		b.WriteString("## CVE exposure\n\n")
+		b.WriteString("| CVE | Name | Type | Severity | Package | Fixed | Exploited | Remediation |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n")
+		for _, c := range doc.CVEs {
+			var pkgs []string
+			for _, p := range c.Packages {
+				pkgs = append(pkgs, p.Name+" "+p.Version)
+			}
+			expl := "no"
+			if c.Exploited || c.KEV {
+				expl = "yes"
+			}
+			aliases := ""
+			if len(c.Aliases) > 0 {
+				aliases = " (" + strings.Join(c.Aliases, ", ") + ")"
+			}
+			fmt.Fprintf(&b, "| %s%s | %s | %s | %s | %s | %s | %s | %s |\n",
+				markdownCell(c.CVE), markdownCell(aliases), markdownCell(c.Title), markdownCell(c.Type), markdownCell(c.Severity),
+				markdownCell(strings.Join(pkgs, ", ")), markdownCell(c.FixedVersion), expl, markdownCell(c.Remediation))
+		}
+		b.WriteString("\n")
+	}
+
 	findings := doc.Findings
 	if doc.Kind != KindTechnical {
 		findings = doc.TopFindings

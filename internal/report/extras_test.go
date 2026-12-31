@@ -67,3 +67,39 @@ func TestComplianceMappingAndSBOM(t *testing.T) {
 		t.Fatalf("bad purl ref: %s", bom2.Vulnerabilities[0].Affects[0].Ref)
 	}
 }
+
+func TestReportIncludesCVEExposure(t *testing.T) {
+	in := sampleInput()
+	in.Project = &model.Project{ID: "prj_1", Name: "shop"}
+	in.Findings = []model.Finding{{
+		ID: "f-cve", ScanID: "scan_1", ProjectID: "prj_1", Engine: "sca", RuleID: "SCA-VULN",
+		Title: "Vulnerable dependency requests", Severity: "high", Status: model.StatusConfirmed,
+		Category:    "vulnerable_dependency",
+		Package:     &model.PackageRef{Ecosystem: "PyPI", Name: "requests", Version: "2.19.0", FixedVersion: "2.31.0", AdvisoryIDs: []string{"CVE-2024-0001", "GHSA-test"}, ExploitKnown: true},
+		Remediation: "Upgrade requests to 2.31.0 or later.",
+	}}
+	htmlData, err := Build(KindTechnical, FormatHTML, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(htmlData)
+	for _, want := range []string{"CVE exposure", "CVE-2024-0001", "Upgrade requests 2.19.0 to 2.31.0", "Exploited"} {
+		if !strings.Contains(h, want) {
+			t.Fatalf("html report missing %q", want)
+		}
+	}
+	md, err := Build(KindExecutive, FormatMarkdown, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(md), "## CVE exposure") || !strings.Contains(string(md), "CVE-2024-0001") {
+		t.Fatalf("markdown missing CVE section: %s", string(md)[:300])
+	}
+	pdf, err := Build(KindExecutive, FormatPDF, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(pdf), "CVE EXPOSURE") || !strings.Contains(string(pdf), "CVE-2024-0001") {
+		t.Fatalf("pdf missing CVE exposure")
+	}
+}
