@@ -407,6 +407,11 @@ func (s *Store) GetReport(id string) (*model.ReportRecord, error) {
 	return &r, nil
 }
 
+func (s *Store) DeleteReport(id string) error {
+	_, err := s.db.Exec(`DELETE FROM reports WHERE id=?`, id)
+	return err
+}
+
 func (s *Store) ListReports(limit int) ([]model.ReportRecord, error) {
 	if limit <= 0 {
 		limit = 100

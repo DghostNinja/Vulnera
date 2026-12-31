@@ -1065,6 +1065,7 @@ func (s *Server) handleListReports(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if pid == "" || s.canAccessProject(u, pid) {
+			rep.ProjectName, rep.ProjectRepo, rep.ProjectPath, rep.ScanTypes = s.reportIdentity(&rep, pid)
 			out = append(out, rep)
 		}
 	}
@@ -1152,7 +1153,20 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	rec.File = filepath.Join(dir, rec.ID+"."+ext)
+	rec.ProjectName = "n/a"
+	if project != nil && project.Name != "" {
+		rec.ProjectName = project.Name
+	}
+	rec.ScanTypes = sc.Types
+	if project != nil {
+		rec.ProjectRepo = project.RepoURL
+		rec.ProjectPath = project.Path
+	}
+	slug := slugifyName(rec.ProjectName)
+	if slug == "project" && project != nil && project.ID != "" {
+		slug = slugifyName(project.ID)
+	}
+	rec.File = filepath.Join(dir, rec.ID+"-"+slug+"-"+kind+"."+ext)
 	if err := os.WriteFile(rec.File, data, 0o600); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -1196,8 +1210,120 @@ func (s *Server) handleDownloadReport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "report file not found")
 		return
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(rec.File)+`"`)
-	http.ServeContent(w, r, filepath.Base(rec.File), info.ModTime(), f)
+	name := s.reportFriendlyName(rec, pid)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	http.ServeContent(w, r, name, info.ModTime(), f)
+}
+
+// reportIdentity resolves the human-readable project name and scan types for a
+// stored report so lists and downloads can show which codebase each report
+// belongs to.
+func (s *Server) reportIdentity(rep *model.ReportRecord, pid string) (name, repo, location string, types []string) {
+	name, repo, location = "n/a", "", ""
+	load := func(id string) {
+		if id == "" {
+			return
+		}
+		if p, err := s.store.GetProject(id); err == nil && p != nil {
+			if p.Name != "" && name == "n/a" {
+				name = p.Name
+			}
+			if repo == "" {
+				repo = p.RepoURL
+			}
+			if location == "" {
+				location = p.Path
+			}
+		}
+	}
+	load(pid)
+	if rep.ScanID != "" {
+		if sc, err := s.store.GetScan(rep.ScanID); err == nil {
+			types = sc.Types
+			load(sc.ProjectID)
+		}
+	}
+	return name, repo, location, types
+}
+
+// reportFriendlyName builds a readable download filename such as
+// vulnera-deps-technical-scan_ab12-20261231.pdf.
+func (s *Server) reportFriendlyName(rec *model.ReportRecord, pid string) string {
+	name, _, _, _ := s.reportIdentity(rec, pid)
+	ext := strings.TrimPrefix(filepath.Ext(rec.File), ".")
+	if ext == "" {
+		ext = rec.Format
+	}
+	parts := []string{"vulnera", slugifyName(name), rec.Kind}
+	if rec.ScanID != "" {
+		parts = append(parts, rec.ScanID)
+	}
+	if !rec.CreatedAt.IsZero() {
+		parts = append(parts, rec.CreatedAt.Format("20060102"))
+	}
+	return strings.Join(parts, "-") + "." + ext
+}
+
+// handleDeleteReport removes a stored report record and its file.
+func (s *Server) handleDeleteReport(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.requireRoles(w, r, "admin", "analyst")
+	if !ok {
+		return
+	}
+	id := r.PathValue("id")
+	rec, err := s.store.GetReport(id)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "report not found")
+		return
+	}
+	pid := rec.ProjectID
+	if pid == "" && rec.ScanID != "" {
+		if sc, serr := s.store.GetScan(rec.ScanID); serr == nil {
+			pid = sc.ProjectID
+		}
+	}
+	if pid != "" && !s.canAccessProject(u, pid) {
+		writeError(w, http.StatusForbidden, "project access denied")
+		return
+	}
+	if rec.File != "" {
+		if rerr := os.Remove(rec.File); rerr != nil && !os.IsNotExist(rerr) {
+			writeError(w, http.StatusInternalServerError, "could not remove report file: "+rerr.Error())
+			return
+		}
+	}
+	if err := s.store.DeleteReport(id); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.audit(r, u.Username, "report.delete", id, "scan="+rec.ScanID+" kind="+rec.Kind+" format="+rec.Format)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": id})
+}
+
+// slugifyName turns a project name into a safe lowercase filename fragment.
+func slugifyName(s string) string {
+	var b strings.Builder
+	lastDash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+			lastDash = false
+		default:
+			if !lastDash && b.Len() > 0 {
+				b.WriteByte('-')
+				lastDash = true
+			}
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if len(out) > 40 {
+		out = strings.Trim(out[:40], "-")
+	}
+	if out == "" {
+		return "project"
+	}
+	return out
 }
 
 func (s *Server) handleGetInvestigation(w http.ResponseWriter, r *http.Request) {

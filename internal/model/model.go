@@ -520,6 +520,11 @@ type ReportRecord struct {
 	Size      int64     `json:"size"`
 	CreatedBy string    `json:"created_by,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
+	// Computed for API responses; not stored in the reports table.
+	ProjectName string   `json:"project_name,omitempty"`
+	ProjectRepo string   `json:"project_repo,omitempty"`
+	ProjectPath string   `json:"project_path,omitempty"`
+	ScanTypes   []string `json:"scan_types,omitempty"`
 }
 
 // DashboardData is the aggregated payload for the overview page. All numbers

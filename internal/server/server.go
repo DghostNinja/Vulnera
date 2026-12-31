@@ -349,6 +349,7 @@ func (s *Server) registerRoutes() {
 	m.HandleFunc("GET /api/reports", s.handleListReports)
 	m.HandleFunc("POST /api/reports", s.handleCreateReport)
 	m.HandleFunc("GET /api/reports/{id}/download", s.handleDownloadReport)
+	m.HandleFunc("DELETE /api/reports/{id}", s.handleDeleteReport)
 	m.HandleFunc("GET /api/investigations/{scan_id}", s.handleGetInvestigation)
 
 	m.HandleFunc("GET /api/intel/status", s.handleIntelStatus)

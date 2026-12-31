@@ -233,7 +233,7 @@ Vulnera builds a STRIDE model from repository evidence: detected stack and frame
 
 ## 10. Reports, CI/CD and CLI
 
-**Reports** exports executive or technical reports as JSON, SARIF, CSV, Markdown, HTML, XML, PDF or a CycloneDX SBOM. The HTML and PDF reports are client-ready documents: a branded cover with severity cards, an executive summary with KPI cards, severity and status charts, remediation priorities, methodology note, OWASP Top 10 compliance mapping, a CVE exposure table (CVE, name/type, severity, package, fixed version, remediation, known-exploit flag), optional baseline comparison, a top concerns table for executives, and a full findings register for technical readers with code excerpts, structured remediation, verification checks and pass/fail evidence. Reports use your organisation name and accent colour from Settings, so they carry your brand rather than looking like a raw tool dump.
+**Reports** exports executive or technical reports as JSON, SARIF, CSV, Markdown, HTML, XML, PDF or a CycloneDX SBOM. Every report identifies the codebase it scanned: the cover shows the project/codebase name, repository URL, codebase location (path or uploaded archive), branch/source ref, scan ID and report type, and the running page header/footer repeat the project name. Downloaded file names include the project, report kind, scan ID and date (for example `vulnera-deps-technical-scan_af371eb36c83-20261231.html`). The HTML and PDF reports are client-ready documents: a branded cover with severity cards, an executive summary with KPI cards, severity and status charts, remediation priorities, methodology note, OWASP Top 10 compliance mapping, a CVE exposure table (CVE, name/type, severity, package, fixed version, remediation, known-exploit flag), optional baseline comparison, a top concerns table for executives, and a full findings register for technical readers with code excerpts, structured remediation, verification checks and pass/fail evidence. Reports use your organisation name and accent colour from Settings, so they carry your brand rather than looking like a raw tool dump.
 
 ![Executive report](img/12-report-executive.png)
 
@@ -242,6 +242,10 @@ Vulnera builds a STRIDE model from repository evidence: detected stack and frame
 ![Technical report](img/13-report-technical.png)
 
 ![Report remediation section](img/14-report-remediation.png)
+
+The **Stored reports** table shows which codebase and scan each report belongs to: columns are Codebase (project name plus repository/path), Report (kind and format plus report ID), Scan (scan ID and engines), Size, Created by, Created and Actions. Click **Download** to save the report or **Delete** to remove a stale report (admin or analyst role). Deleting asks for confirmation, removes the stored record and deletes the report file from the data directory; it cannot be undone. On phones each report row becomes a labelled card so the fields and buttons stay readable.
+
+![Stored reports](img/17-reports.png)
 
 **CI/CD** shows copy-paste workflow snippets for GitHub Actions, GitLab CI, Jenkins, Bitbucket and generic pipelines. The same gate works from the CLI with exit code 0 (pass), 1 (failed) or 2 (error).
 

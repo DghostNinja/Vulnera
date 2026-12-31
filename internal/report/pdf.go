@@ -328,12 +328,14 @@ func (b *pdfBuilder) drawCover() {
 	b.text(pdfML, b.y, "ASSESSMENT OVERVIEW", "F2", 8.2, pdfRGB{0.29, 0.33, 0.39})
 	b.y += 22
 	items := [][2]string{
-		{"Project", projectName(doc)},
+		{"Project / codebase", projectName(doc)},
+		{"Repository", codebaseRepository(doc)},
+		{"Codebase location", codebaseLocation(doc)},
+		{"Branch / source ref", codebaseRevision(doc)},
 		{"Report type", reportTitle(doc)},
 		{"Scan ID", doc.Scan.ID},
 		{"Generated", doc.GeneratedAt.Format("02 Jan 2006 15:04 UTC")},
 		{"Scan scope", strings.Join(doc.Scan.Types, ", ")},
-		{"Assets analyzed", fmt.Sprintf("%s files, %s lines", formatInt(s.FilesScanned), formatInt(s.LinesScanned))},
 		{"Security posture", fmt.Sprintf("%s (risk score %.1f)", strings.ToUpper(doc.Posture), s.RiskScore)},
 		{"Findings", fmt.Sprintf("%s total, %s open, %s confirmed", formatInt(s.Total), formatInt(s.Open), formatInt(s.Confirmed))},
 	}
@@ -1112,10 +1114,10 @@ func (b *pdfBuilder) drawDecorations() {
 		b.cur = p
 		if !p.cover {
 			b.line(pdfML, 40, pdfW-pdfMR, 40, 0.7, b.accent)
-			b.text(pdfML, 33, b.org+" | Security Assessment Report", "F2", 8, muted)
+			b.text(pdfML, 33, b.org+" | "+projectName(b.doc), "F2", 8, muted)
 			b.textRight(pdfW-pdfMR, 33, strings.ToUpper(reportTitle(b.doc)), "F2", 7.6, muted)
 			b.line(pdfML, pdfH-38, pdfW-pdfMR, pdfH-38, 0.5, lineC)
-			b.text(pdfML, pdfH-25, "Confidential  |  Generated "+b.doc.GeneratedAt.Format("02 Jan 2006 15:04 UTC"), "F1", 7.8, muted)
+			b.text(pdfML, pdfH-25, "Confidential  |  "+projectName(b.doc)+"  |  Generated "+b.doc.GeneratedAt.Format("02 Jan 2006 15:04 UTC"), "F1", 7.8, muted)
 			b.textRight(pdfW-pdfMR, pdfH-25, fmt.Sprintf("Page %d of %d", pageNo, total), "F1", 7.8, muted)
 		}
 		b.cur = prev

@@ -1,6 +1,6 @@
 import {
-  api, h, pageHeader, card, emptyState, errorState, loadingState, selectEl, toast,
-  fmtTimestamp, fmtBytes, fmtInt, labelEngine, statusChip,
+  api, h, pageHeader, card, emptyState, errorState, selectEl, toast, confirmModal,
+  fmtTimestamp, fmtBytes, fmtInt, labelEngine, truncate,
 } from './common.js';
 
 const KINDS = [
@@ -38,20 +38,46 @@ function formatLabel(format) {
 
 export async function renderReports(root, ctx) {
   ctx.setTitle('Reports');
-  const [scansData, reportsData] = await Promise.all([
+  const [scansData, reportsData, projectsData] = await Promise.all([
     api('/api/scans?limit=100').catch(() => ({ scans: [] })),
     api('/api/reports?limit=100').catch((err) => ({ reports: [], error: err })),
+    api('/api/projects').catch(() => ({ projects: [] })),
   ]);
   if (!ctx.alive()) return;
   const scans = scansData.scans || [];
-  const reports = reportsData.reports || [];
+  let reports = reportsData.reports || [];
+  const projects = projectsData.projects || [];
+  const projectMap = new Map(projects.map((p) => [p.id, p]));
+  const scanMap = new Map(scans.map((s) => [s.id, s]));
+
+  const projectNameFor = (r) => {
+    if (r.project_name && r.project_name !== 'n/a') return r.project_name;
+    const p = projectMap.get(r.project_id);
+    if (p && p.name) return p.name;
+    const sc = scanMap.get(r.scan_id);
+    const sp = sc && projectMap.get(sc.project_id);
+    return (sp && sp.name) || 'Unknown project';
+  };
+  const projectSourceFor = (r) => {
+    if (r.project_repo) return r.project_repo;
+    if (r.project_path) return r.project_path;
+    const p = projectMap.get(r.project_id);
+    if (p) return p.repo_url || p.path || '';
+    const sc = scanMap.get(r.scan_id);
+    const sp = sc && projectMap.get(sc.project_id);
+    return (sp && (sp.repo_url || sp.path)) || '';
+  };
 
   const scanSel = selectEl(
     scans.length
-      ? scans.map((s) => ({
-        value: s.id,
-        label: `${s.id} / ${(s.types || []).map((t) => labelEngine(t)).join(', ')} / ${s.status}`,
-      }))
+      ? scans.map((s) => {
+        const p = projectMap.get(s.project_id);
+        const pname = (p && p.name) || 'Unknown project';
+        return {
+          value: s.id,
+          label: `${pname} / ${s.id} / ${(s.types || []).map((t) => labelEngine(t)).join(', ')} / ${s.status}`,
+        };
+      })
       : [{ value: '', label: 'No scans available' }],
     scans.length ? scans[0].id : '',
     null,
@@ -72,29 +98,73 @@ export async function renderReports(root, ctx) {
       return;
     }
     const thead = h('thead', {}, h('tr', {},
+      h('th', {}, 'Codebase'),
       h('th', {}, 'Report'),
-      h('th', {}, 'Kind'),
-      h('th', {}, 'Format'),
       h('th', {}, 'Scan'),
       h('th', { class: 'num' }, 'Size'),
       h('th', {}, 'Created by'),
       h('th', {}, 'Created'),
-      h('th', {}, 'Action'),
+      h('th', {}, 'Actions'),
     ));
-    const tbody = h('tbody', {}, items.map((r) => h('tr', {},
-      h('td', {}, h('span', { class: 'mono' }, r.id)),
-      h('td', {}, kindLabel(r.kind)),
-      h('td', {}, formatLabel(r.format)),
-      h('td', {}, r.scan_id ? h('a', { href: `#/scans/${encodeURIComponent(r.scan_id)}`, class: 'mono' }, r.scan_id) : 'n/a'),
-      h('td', { class: 'num' }, fmtBytes(r.size ?? 0)),
-      h('td', {}, r.created_by || 'n/a'),
-      h('td', { class: 'nowrap' }, fmtTimestamp(r.created_at)),
-      h('td', {}, h('a', {
-        class: 'btn btn-secondary btn-small',
-        href: `/api/reports/${encodeURIComponent(r.id)}/download`,
-      }, 'Download')),
-    )));
-    listHost.replaceChildren(h('div', { class: 'table-wrap' }, h('table', { class: 'data-table' }, thead, tbody)));
+    const tbody = h('tbody', {}, items.map((r) => {
+      const pname = projectNameFor(r);
+      const psource = projectSourceFor(r);
+      const sc = scanMap.get(r.scan_id);
+      const types = (r.scan_types && r.scan_types.length ? r.scan_types : (sc && sc.types) || []);
+      const actions = h('div', { class: 'btn-row reports-actions' },
+        h('a', {
+          class: 'btn btn-secondary btn-small',
+          href: `/api/reports/${encodeURIComponent(r.id)}/download`,
+          title: `Download ${kindLabel(r.kind)} ${formatLabel(r.format)} report for ${pname}`,
+        }, 'Download'),
+      );
+      if (ctx.canWrite()) {
+        actions.appendChild(h('button', {
+          class: 'btn btn-danger btn-small',
+          type: 'button',
+          title: `Delete this report for ${pname}`,
+          onClick: () => {
+            confirmModal(
+              'Delete report',
+              `Delete the ${kindLabel(r.kind)} ${formatLabel(r.format)} report for "${pname}"${r.scan_id ? ` (scan ${r.scan_id})` : ''}? The stored file is removed permanently.`,
+              'Delete report',
+              async () => {
+                try {
+                  await api(`/api/reports/${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+                  toast('Report deleted.', 'success');
+                  reports = reports.filter((x) => x.id !== r.id);
+                  if (ctx.alive()) renderList(reports);
+                } catch (err) {
+                  toast(err.message || 'Could not delete report.', 'error');
+                }
+              },
+            );
+          },
+        }, 'Delete'));
+      }
+      return h('tr', {},
+        h('td', { 'data-label': 'Codebase' },
+          h('div', { class: 'cell-main' }, pname),
+          psource ? h('div', { class: 'cell-sub mono', title: psource }, truncate(psource, 46)) : null,
+        ),
+        h('td', { 'data-label': 'Report' },
+          h('div', { class: 'cell-main' }, `${kindLabel(r.kind)} · ${formatLabel(r.format)}`),
+          h('div', { class: 'cell-sub mono', title: r.id }, truncate(r.id, 26)),
+        ),
+        h('td', { 'data-label': 'Scan' },
+          r.scan_id ? h('a', { href: `#/scans/${encodeURIComponent(r.scan_id)}`, class: 'mono' }, r.scan_id) : 'n/a',
+          types.length ? h('div', { class: 'cell-sub' }, types.map((t) => labelEngine(t)).join(', ')) : null,
+        ),
+        h('td', { class: 'num', 'data-label': 'Size' }, fmtBytes(r.size ?? 0)),
+        h('td', { 'data-label': 'Created by' }, r.created_by || 'n/a'),
+        h('td', { class: 'nowrap', 'data-label': 'Created' }, fmtTimestamp(r.created_at)),
+        h('td', { 'data-label': 'Actions' }, actions),
+      );
+    }));
+    listHost.replaceChildren(
+      h('div', { class: 'hint', style: 'margin-bottom:8px' }, `${fmtInt(items.length)} stored reports`),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'data-table reports-table' }, thead, tbody)),
+    );
   }
 
   const form = h('form', {
@@ -120,7 +190,10 @@ export async function renderReports(root, ctx) {
         toast('Report generated.', 'success');
         const fresh = await api('/api/reports?limit=100').catch(() => null);
         if (!ctx.alive()) return;
-        if (fresh && Array.isArray(fresh.reports)) renderList(fresh.reports);
+        if (fresh && Array.isArray(fresh.reports)) {
+          reports = fresh.reports;
+          renderList(reports);
+        }
         generateBtn.disabled = scans.length === 0;
       } catch (err) {
         generateBtn.disabled = scans.length === 0;
@@ -135,6 +208,7 @@ export async function renderReports(root, ctx) {
   h('div', { class: 'field' }, h('label', { for: 'report-format' }, 'Format'), formatSel),
   h('div', { class: 'field' }, h('label', {}, 'Branding'),
     h('div', { class: 'hint' }, 'Organization name and color come from Settings branding.')),
+  h('div', { class: 'hint full' }, 'Each report is labelled with the project name, repository or codebase path, source ref, and scan ID. The downloaded file name includes the project, report kind and scan ID.'),
   formError,
   h('div', { class: 'btn-row full' }, generateBtn),
   );
@@ -152,7 +226,7 @@ export async function renderReports(root, ctx) {
           emptyState('No scans yet. Run a scan before generating a report.'),
           h('div', { class: 'btn-row' }, h('a', { class: 'btn btn-secondary btn-small', href: '#/new-scan' }, 'New scan')))
         : form),
-      card('Stored reports', listHost, { subtitle: `${fmtInt(reports.length)} reports` }),
+      card('Stored reports', listHost, { subtitle: 'Each row shows the codebase, scan, report kind/format and actions' }),
     ),
   );
 }

@@ -442,6 +442,54 @@ func execSummaryLines(doc *Document) []string {
 	return lines
 }
 
+// codebaseRepository returns the repository URL when available, otherwise a
+// plain description of where the scanned code came from.
+func codebaseRepository(doc *Document) string {
+	if doc.Project == nil {
+		return "n/a"
+	}
+	p := doc.Project
+	if v := strings.TrimSpace(p.RepoURL); v != "" {
+		return v
+	}
+	switch strings.ToLower(strings.TrimSpace(p.SourceType)) {
+	case "upload":
+		if v := strings.TrimSpace(p.SourceRef); v != "" {
+			return "Uploaded archive: " + v
+		}
+		return "Uploaded archive"
+	case "git":
+		return "Git repository (URL not recorded)"
+	default:
+		return "Local codebase"
+	}
+}
+
+// codebaseLocation returns the filesystem path or archived source reference
+// for the scanned codebase.
+func codebaseLocation(doc *Document) string {
+	if doc.Project == nil {
+		return "n/a"
+	}
+	if v := strings.TrimSpace(doc.Project.Path); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(doc.Project.SourceRef); v != "" {
+		return v
+	}
+	return "n/a"
+}
+
+// codebaseRevision returns the branch/commit/archive reference when recorded.
+func codebaseRevision(doc *Document) string {
+	if doc.Project != nil {
+		if v := strings.TrimSpace(doc.Project.SourceRef); v != "" {
+			return v
+		}
+	}
+	return "n/a"
+}
+
 func projectName(doc *Document) string {
 	if doc.Project != nil && doc.Project.Name != "" {
 		return doc.Project.Name

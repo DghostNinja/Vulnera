@@ -545,6 +545,21 @@ func TestEndToEndScanJobOverServer(t *testing.T) {
 	if status != 200 || !strings.Contains(string(body), reportID) {
 		t.Fatalf("list reports: %d %s", status, body)
 	}
+	if !strings.Contains(string(body), `"project_name"`) || !strings.Contains(string(body), `"scan_types"`) {
+		t.Fatalf("list reports missing codebase identity: %s", body)
+	}
+	status, body = doReq(t, admin, http.MethodDelete, base+"/api/reports/"+reportID, nil, true, "")
+	if status != 200 || !strings.Contains(string(body), `"deleted":true`) {
+		t.Fatalf("delete report: %d %s", status, body)
+	}
+	status, body = doReq(t, admin, http.MethodGet, base+"/api/reports/"+reportID+"/download", nil, false, "")
+	if status != 404 {
+		t.Fatalf("deleted report still downloadable: %d %s", status, body)
+	}
+	status, body = doReq(t, admin, http.MethodGet, base+"/api/reports", nil, false, "")
+	if status != 200 || strings.Contains(string(body), reportID) {
+		t.Fatalf("deleted report still listed: %d %s", status, body)
+	}
 
 	// Settings, integrations, intel status, benchmark list, audit endpoints.
 	status, body = doReq(t, admin, http.MethodGet, base+"/api/integrations", nil, false, "")

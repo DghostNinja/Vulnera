@@ -1101,3 +1101,23 @@ input[type="color"] { width: 40px; height: 32px; padding: 2px; background: var(-
   .cve-list-table tr, .cve-project-table tr { height: auto !important; }
   .cve-list-table .cell-main, .cve-list-table .cve-remediation { line-height: 1.45; }
 }
+
+/* Reports table stacks into cards on small screens */
+@media (max-width: 760px) {
+  .reports-table thead { display: none !important; }
+  .reports-table, .reports-table tbody, .reports-table tr, .reports-table td { display: block; width: 100%; }
+  .reports-table tr { border: 1px solid var(--border, #222833); border-radius: 6px; margin: 0 0 10px; padding: 8px 10px; background: rgba(255, 255, 255, 0.02); }
+  .reports-table td { border: 0; padding: 6px 0 !important; height: auto !important; min-height: 0 !important; max-width: 100% !important; text-align: left !important; white-space: normal; }
+  .reports-table td::before { content: attr(data-label); display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #93a1b5); margin-bottom: 2px; }
+  .reports-table td .btn-row { flex-wrap: wrap; }
+}
+
+/* Reports desktop table polish */
+.reports-table td.num { white-space: nowrap; }
+.reports-table td:last-child { white-space: nowrap; }
+.reports-table td:first-child .cell-sub, .reports-table td:nth-child(2) .cell-sub { max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reports-table .reports-actions { flex-wrap: nowrap; gap: 6px; }
+@media (max-width: 760px) {
+  .reports-table td:first-child .cell-sub, .reports-table td:nth-child(2) .cell-sub { max-width: 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .reports-table .reports-actions { flex-wrap: wrap; }
+}
