@@ -211,3 +211,35 @@ func TestSchemaHasEnterpriseTables(t *testing.T) {
 	_ = os.ErrNotExist
 	_ = strings.Contains
 }
+
+func TestDeleteProjectRemovesChats(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	p := &model.Project{ID: model.NewID("prj"), Name: "chat-cleanup", Path: t.TempDir()}
+	if err := st.CreateProject(p); err != nil {
+		t.Fatal(err)
+	}
+	sess := &model.ChatSession{UserID: "usr_admin", ProjectID: p.ID, Title: "about project", Provider: "opencode-go", Model: "deepseek"}
+	if err := st.CreateChatSession(sess); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddChatMessage(&model.ChatMessage{ID: model.NewID("msg"), SessionID: sess.ID, Role: "user", Content: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteProject(p.ID); err != nil {
+		t.Fatalf("delete project: %v", err)
+	}
+	if _, err := st.GetChatSession(sess.ID); err == nil {
+		t.Fatalf("chat session for deleted project still exists")
+	}
+	msgs, err := st.ListChatMessages(sess.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 0 {
+		t.Fatalf("chat messages for deleted project still exist: %d", len(msgs))
+	}
+}

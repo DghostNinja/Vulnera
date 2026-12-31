@@ -33,7 +33,7 @@ function sourceChip(sourceType) {
   return h('span', { class: 'chip plain' }, t);
 }
 
-function projectRow(p) {
+function projectRow(p, ctx) {
   const row = h('tr', {
     class: 'clickable',
     tabindex: '0',
@@ -55,6 +55,23 @@ function projectRow(p) {
   row.appendChild(h('td', { class: 'num' }, fmtRisk(p.risk_score ?? 0)));
   row.appendChild(h('td', { class: 'nowrap' }, fmtTimestamp(p.last_scan_at)));
   row.appendChild(h('td', { class: 'nowrap' }, fmtTimestamp(p.updated_at || p.created_at)));
+  row.appendChild(h('td', { class: 'nowrap' }, ctx && ctx.isAdmin()
+    ? h('button', {
+      class: 'btn btn-danger btn-small', type: 'button',
+      onClick: (e) => {
+        e.stopPropagation();
+        confirmModal('Delete project', `Delete project "${p.name || p.id}" and all of its scans, findings, reports, chats and threat models? This cannot be undone.`, 'Delete project', async () => {
+          try {
+            await api(`/api/projects/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+            toast('Project deleted.', 'success');
+            await ctx.refresh();
+          } catch (err) {
+            toast(err.message || 'Could not delete project.', 'error');
+          }
+        });
+      },
+    }, 'Delete')
+    : null));
   return row;
 }
 
@@ -217,8 +234,9 @@ export async function renderProjects(root, ctx) {
       h('th', { class: 'num' }, 'Open'), h('th', { class: 'num' }, 'Critical'),
       h('th', { class: 'num' }, 'High'), h('th', { class: 'num' }, 'Risk'),
       h('th', {}, 'Last scan'), h('th', {}, 'Updated'),
+      h('th', {}, ctx.isAdmin() ? 'Actions' : ''),
     ));
-    const tbody = h('tbody', {}, projects.map(projectRow));
+    const tbody = h('tbody', {}, projects.map((p) => projectRow(p, ctx)));
     listNode = h('div', { class: 'table-wrap' }, h('table', { class: 'data-table' }, thead, tbody));
   }
 
@@ -291,11 +309,11 @@ export async function renderProjectDetail(root, ctx, id) {
     actionLinks.appendChild(h('button', {
       class: 'btn btn-danger', type: 'button',
       onClick: () => {
-        confirmModal('Delete project', `Delete project "${project.name || project.id}" and its scans, findings, reports, and investigations?`, 'Delete project', async () => {
+        confirmModal('Delete project', `Delete project "${project.name || project.id}" and all of its scans, findings, reports, chats and threat models? This cannot be undone.`, 'Delete project', async () => {
           try {
             await api(`/api/projects/${encodeURIComponent(project.id)}`, { method: 'DELETE' });
             toast('Project deleted.', 'success');
-            location.hash = '#/projects';
+            ctx.refresh();
           } catch (err) {
             toast(err.message || 'Could not delete project.', 'error');
           }

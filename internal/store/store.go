@@ -334,18 +334,28 @@ func (s *Store) DeleteProject(id string) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, q := range []string{
-		`DELETE FROM scan_findings WHERE scan_id IN (SELECT id FROM scans WHERE project_id=?)`,
-		`DELETE FROM finding_events WHERE finding_id IN (SELECT id FROM findings WHERE project_id=?)`,
-		`DELETE FROM findings WHERE project_id=?`,
-		`DELETE FROM threat_models WHERE project_id=?`,
-		`DELETE FROM scans WHERE project_id=?`,
-		`DELETE FROM investigations WHERE project_id=?`,
-		`DELETE FROM reports WHERE project_id=?`,
-		`DELETE FROM project_members WHERE project_id=?`,
-		`DELETE FROM projects WHERE id=?`,
-	} {
-		if _, err := tx.Exec(q, id); err != nil {
+	stmts := []struct {
+		q    string
+		args int
+	}{
+		{`DELETE FROM scan_findings WHERE scan_id IN (SELECT id FROM scans WHERE project_id=?)`, 1},
+		{`DELETE FROM finding_events WHERE finding_id IN (SELECT id FROM findings WHERE project_id=?)`, 1},
+		{`DELETE FROM chat_messages WHERE session_id IN (SELECT id FROM chat_sessions WHERE project_id=? OR finding_id IN (SELECT id FROM findings WHERE project_id=?))`, 2},
+		{`DELETE FROM chat_sessions WHERE project_id=? OR finding_id IN (SELECT id FROM findings WHERE project_id=?)`, 2},
+		{`DELETE FROM findings WHERE project_id=?`, 1},
+		{`DELETE FROM threat_models WHERE project_id=?`, 1},
+		{`DELETE FROM scans WHERE project_id=?`, 1},
+		{`DELETE FROM investigations WHERE project_id=?`, 1},
+		{`DELETE FROM reports WHERE project_id=?`, 1},
+		{`DELETE FROM project_members WHERE project_id=?`, 1},
+		{`DELETE FROM projects WHERE id=?`, 1},
+	}
+	for _, st := range stmts {
+		args := make([]any, st.args)
+		for i := range args {
+			args[i] = id
+		}
+		if _, err := tx.Exec(st.q, args...); err != nil {
 			return err
 		}
 	}
