@@ -20,8 +20,8 @@ func sampleInput() Input {
 			Status: "completed", Path: "/repo", FinishedAt: &finished, DurationMS: 1240,
 			Summary: &model.Summary{
 				Total: 2, Open: 2, Confirmed: 1, BySeverity: map[string]int{"critical": 1, "high": 1},
-				ByStatus: map[string]int{"confirmed": 1, "potential": 1},
-				ByEngine: map[string]int{"sast": 1, "secrets": 1},
+				ByStatus:  map[string]int{"confirmed": 1, "potential": 1},
+				ByEngine:  map[string]int{"sast": 1, "secrets": 1},
 				RiskScore: 55.5, FilesScanned: 12, LinesScanned: 340, DurationMS: 1240,
 			},
 		},
@@ -31,7 +31,7 @@ func sampleInput() Input {
 				ID: "fnd_1", Fingerprint: "fp1", Engine: model.EngineSAST, RuleID: "SAST-SQLI",
 				Category: "sql_injection", Title: "SQL injection", Severity: model.SeverityCritical,
 				Status: model.StatusConfirmed, Confidence: 90, CWEs: []string{"CWE-89"},
-				Location: model.Location{File: "app.py", Line: 12, EndLine: 12},
+				Location:    model.Location{File: "app.py", Line: 12, EndLine: 12},
 				Description: "Bad query with <script>", Remediation: "Use parameters", Code: "cursor.execute(q)",
 				Evidence: []model.Evidence{{Kind: "code", Content: "cursor.execute(q)", File: "app.py", Line: 12}},
 				Verification: &model.Verification{Method: "deterministic", IndependentStatus: model.StatusConfirmed,
@@ -41,11 +41,11 @@ func sampleInput() Input {
 				ID: "fnd_2", Fingerprint: "fp2", Engine: model.EngineSecrets, RuleID: "SEC-AWS-AK",
 				Category: "hardcoded_secret", Title: "AWS key \u2014 exposed", Severity: model.SeverityHigh,
 				Status: model.StatusPotential, Confidence: 55, CWEs: []string{"CWE-798"},
-				Location: model.Location{File: "config.py", Line: 3},
+				Location:    model.Location{File: "config.py", Line: 3},
 				Description: "Hardcoded key", Evidence: []model.Evidence{{Kind: "code", Content: "KEY = AKIA****ZZ", Redacted: true}},
 			},
 		},
-		Branding: Branding{OrgName: "Acme", Color: "#4F8CFF"},
+		Branding:    Branding{OrgName: "Acme", Color: "#4F8CFF"},
 		GeneratedAt: finished,
 	}
 }
@@ -192,8 +192,8 @@ func TestHTMLMarkdownAndPDF(t *testing.T) {
 	if !strings.HasPrefix(pdfText, "%PDF-1.4\n") || !strings.Contains(pdfText, "/Type /Catalog") || !strings.Contains(pdfText, "xref") || !strings.HasSuffix(pdfText, "%%EOF\n") {
 		t.Fatalf("invalid pdf structure")
 	}
-	if !strings.Contains(pdfText, "Acme security report") {
-		t.Fatalf("pdf missing title")
+	if !strings.Contains(pdfText, "Security Assessment Report") || !strings.Contains(pdfText, "Acme") {
+		t.Fatalf("pdf missing title or organization")
 	}
 }
 
@@ -209,5 +209,42 @@ func TestNormalizeFormatAndKind(t *testing.T) {
 	}
 	if _, err := NormalizeKind("weird"); err == nil {
 		t.Fatalf("expected unsupported kind error")
+	}
+}
+
+func TestRemediationFormattingAndStyledReports(t *testing.T) {
+	blocks := parseStructured("What is wrong: concat\n- one item\n1. step one\n\n```python\ncursor.execute(q)\n```\nRefs: `CWE-89`")
+	kinds := []string{}
+	for _, b := range blocks {
+		kinds = append(kinds, b.Kind)
+	}
+	joined := strings.Join(kinds, ",")
+	for _, want := range []string{"label", "bullet", "step", "code"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing block kind %s in %s", want, joined)
+		}
+	}
+	for _, b := range blocks {
+		if b.Kind != "code" && strings.Contains(b.Text, "`") {
+			t.Fatalf("inline backtick not stripped: %+v", b)
+		}
+	}
+	if got := extractFences("```python\nprint(1)\n```"); got != "print(1)" {
+		t.Fatalf("extractFences = %q", got)
+	}
+	htmlData, err := Build(KindTechnical, FormatHTML, sampleInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(htmlData)
+	if !strings.Contains(h, "Security Assessment Report") || !strings.Contains(h, "Severity distribution") {
+		t.Fatalf("styled html missing cover or summary blocks")
+	}
+	pdf, err := Build(KindTechnical, FormatPDF, sampleInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(pdf), "Security Assessment Report") || !strings.Contains(string(pdf), "Executive Summary") {
+		t.Fatalf("styled pdf missing cover or summary text")
 	}
 }

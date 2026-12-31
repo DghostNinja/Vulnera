@@ -18,7 +18,7 @@ New to security tooling? That is fine. This page walks through everything you ne
 - **Verification**: each finding is re-checked and labelled. Only real evidence makes a finding "Confirmed".
 - **Threat modelling**: builds a threat model (STRIDE) for each project from the code, with a graph of assets, entry points, data stores and controls.
 - **AI (optional)**: connect Ollama, a local model server, or an external API such as OpenCode Go with DeepSeek. AI can review findings for false positives and draft investigation notes. It can only downgrade a finding to Rejected, never confirm one. All requests are redacted first and logged.
-- **Reports and CI**: export JSON, SARIF, CSV, Markdown, HTML, XML or PDF, and use the CLI in pipelines.
+- **Reports and CI**: export JSON, SARIF, CSV, Markdown, HTML, XML or PDF. The HTML and PDF reports are styled, client-ready documents with a cover page, executive summary, charts, remediation priorities and full technical findings under your organisation's name and colour. Use the CLI in pipelines too.
 - **Dashboard**: a web interface with projects, scans, findings, filters, bulk actions, threat models, AI chat, audit log and settings.
 
 ## Install and start

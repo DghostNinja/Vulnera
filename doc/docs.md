@@ -217,7 +217,15 @@ Vulnera builds a STRIDE model from repository evidence: detected stack and frame
 
 ## 10. Reports, CI/CD and CLI
 
-**Reports** exports executive or technical reports as JSON, SARIF, CSV, Markdown, HTML, XML or PDF. **CI/CD** shows copy-paste workflow snippets for GitHub Actions, GitLab CI, Jenkins, Bitbucket and generic pipelines. The same gate works from the CLI with exit code 0 (pass), 1 (gate failed) or 2 (error).
+**Reports** exports executive or technical reports as JSON, SARIF, CSV, Markdown, HTML, XML or PDF. The HTML and PDF reports are client-ready documents: a branded cover with severity cards, an executive summary with KPI cards, severity and status charts, remediation priorities, methodology note, optional baseline comparison, a top concerns table for executives, and a full findings register for technical readers with code excerpts, structured remediation, verification checks and pass/fail evidence. Reports use your organisation name and accent colour from Settings, so they carry your brand rather than looking like a raw tool dump.
+
+![Executive report](img/12-report-executive.png)
+
+![Technical report](img/13-report-technical.png)
+
+![Report remediation section](img/14-report-remediation.png)
+
+**CI/CD** shows copy-paste workflow snippets for GitHub Actions, GitLab CI, Jenkins, Bitbucket and generic pipelines. The same gate works from the CLI with exit code 0 (pass), 1 (failed) or 2 (error).
 
 Common CLI commands:
 

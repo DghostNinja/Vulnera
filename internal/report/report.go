@@ -260,7 +260,7 @@ func cleanFinding(f model.Finding) model.Finding {
 	f.Description = cleanText(f.Description)
 	f.Impact = cleanText(f.Impact)
 	f.Remediation = cleanText(f.Remediation)
-	f.FixExample = cleanText(f.FixExample)
+	f.FixExample = extractFences(cleanText(f.FixExample))
 	f.Code = cleanText(f.Code)
 	f.Source = cleanText(f.Source)
 	f.Sink = cleanText(f.Sink)
