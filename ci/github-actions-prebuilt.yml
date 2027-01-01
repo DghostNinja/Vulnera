@@ -60,6 +60,7 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             docker run "${docker_opts[@]}" scan /scan \
               --data-dir /data \
+              --project "${{ github.event.repository.name }}" \
               --diff-base "origin/${{ github.base_ref }}" \
               --pr "${{ github.repository }}#${{ github.event.pull_request.number }}" \
               --token-env GITHUB_TOKEN \
@@ -69,6 +70,7 @@ jobs:
           else
             docker run "${docker_opts[@]}" scan /scan \
               --data-dir /data \
+              --project "${{ github.event.repository.name }}" \
               --format sarif \
               --out /out/vulnera.sarif \
               --fail-on high
