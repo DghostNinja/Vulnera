@@ -10,3 +10,11 @@ data
 *.db-shm
 *.log
 benchmarks/baseline.json
+.env
+.env.*
+*.env
+*.key
+*.pem
+master.key
+vulnera
+vulnera.exe
