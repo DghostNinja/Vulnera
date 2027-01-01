@@ -1,0 +1,129 @@
+name: Vulnera Security Scan (prebuilt image)
+
+# Same scan, gate, reports and SARIF upload as ci/github-actions.yml, but it
+# pulls the published scanner image instead of building Vulnera on the runner,
+# so the job uses no Go build time. Pin a release tag or digest instead of
+# latest for repeatable scans, for example:
+#   VULNERA_IMAGE: ghcr.io/dghostninja/vulnera-tools:v0.1.0
+# The core image (ghcr.io/dghostninja/vulnera) is smaller but has only the
+# built-in engines and no external tools.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write
+
+jobs:
+  vulnera:
+    runs-on: ubuntu-latest
+    env:
+      VULNERA_IMAGE: ghcr.io/dghostninja/vulnera-tools:latest
+    steps:
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch base branch for pull request diff
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags origin "${{ github.base_ref }}"
+
+      - name: Prepare output and data folders
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/vulnera-out" "$RUNNER_TEMP/vulnera-data"
+          chmod 777 "$GITHUB_WORKSPACE/vulnera-out" "$RUNNER_TEMP/vulnera-data"
+
+      - name: Pull scanner image
+        run: docker pull "$VULNERA_IMAGE"
+
+      - name: Scan and enforce gate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          docker_opts=(--rm
+            -v "$GITHUB_WORKSPACE:/scan"
+            -v "$RUNNER_TEMP/vulnera-data:/data"
+            -v "$GITHUB_WORKSPACE/vulnera-out:/out"
+            -e GITHUB_TOKEN
+            -e GIT_CONFIG_COUNT=1
+            -e GIT_CONFIG_KEY_0=safe.directory
+            -e "GIT_CONFIG_VALUE_0=*"
+            "$VULNERA_IMAGE")
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            docker run "${docker_opts[@]}" scan /scan \
+              --data-dir /data \
+              --diff-base "origin/${{ github.base_ref }}" \
+              --pr "${{ github.repository }}#${{ github.event.pull_request.number }}" \
+              --token-env GITHUB_TOKEN \
+              --format sarif \
+              --out /out/vulnera.sarif \
+              --fail-on high
+          else
+            docker run "${docker_opts[@]}" scan /scan \
+              --data-dir /data \
+              --format sarif \
+              --out /out/vulnera.sarif \
+              --fail-on high
+          fi
+          status=$?
+          echo "SCAN_EXIT=$status" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Generate technical and executive reports
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/vulnera-data/vulnera.db" ]; then
+            docker run --rm \
+              -v "$RUNNER_TEMP/vulnera-data:/data" \
+              -v "$GITHUB_WORKSPACE/vulnera-out:/out" \
+              "$VULNERA_IMAGE" \
+              report --data-dir /data --scan latest --kind tech --format pdf --out /out/vulnera-technical.pdf
+            docker run --rm \
+              -v "$RUNNER_TEMP/vulnera-data:/data" \
+              -v "$GITHUB_WORKSPACE/vulnera-out:/out" \
+              "$VULNERA_IMAGE" \
+              report --data-dir /data --scan latest --kind exec --format pdf --out /out/vulnera-executive.pdf
+            docker run --rm \
+              -v "$RUNNER_TEMP/vulnera-data:/data" \
+              -v "$GITHUB_WORKSPACE/vulnera-out:/out" \
+              "$VULNERA_IMAGE" \
+              report --data-dir /data --scan latest --kind tech --format html --out /out/vulnera-technical.html
+            docker run --rm \
+              -v "$RUNNER_TEMP/vulnera-data:/data" \
+              -v "$GITHUB_WORKSPACE/vulnera-out:/out" \
+              "$VULNERA_IMAGE" \
+              report --data-dir /data --scan latest --kind exec --format html --out /out/vulnera-executive.html
+          else
+            echo "No scan database found; skipping report generation."
+          fi
+
+      - name: Upload technical and executive reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulnera-reports
+          path: vulnera-out/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload SARIF results
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: vulnera-out/vulnera.sarif
+          category: vulnera
+
+      - name: Fail when the security gate fails
+        if: env.SCAN_EXIT != '0'
+        run: |
+          echo "Vulnera scan or gate failed (exit $SCAN_EXIT). Review the PR review, workflow log and vulnera-reports artifact."
+          exit 1

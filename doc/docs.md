@@ -12,12 +12,27 @@ Pick one of these.
 
 **Docker, lightweight core image (about 97 MB):**
 
+Published image, built and pushed by CI from `main` and release tags:
+
+    docker pull ghcr.io/dghostninja/vulnera:latest
+    docker run -d --name vulnera -p 127.0.0.1:8080:8080 \
+      -v vulnera-data:/data -e VULNERA_ADMIN_PASSWORD=change-me \
+      ghcr.io/dghostninja/vulnera:latest
+
+Or build it yourself:
+
     docker build -t vulnera:latest .
     docker run -d --name vulnera -p 127.0.0.1:8080:8080 \
       -v vulnera-data:/data -e VULNERA_ADMIN_PASSWORD=change-me \
       vulnera:latest
 
 **Docker with external scanners bundled (semgrep, gitleaks, trivy, checkov, osv-scanner):**
+
+Published image (about 1.1 GB):
+
+    docker pull ghcr.io/dghostninja/vulnera-tools:latest
+
+Or build it yourself:
 
     docker build -t vulnera:tools -f Dockerfile.tools .
     docker run -d --name vulnera -p 127.0.0.1:8080:8080 \
@@ -274,7 +289,7 @@ The **Stored reports** table shows which codebase and scan each report belongs t
 
 ### CI/CD pipeline setup
 
-Ready-to-copy templates live in the repository under `ci/`: `ci/github-actions.yml`, `ci/gitlab-ci.yml`, `ci/bitbucket-pipelines.yml` and `ci/generic.sh`.
+Ready-to-copy templates live in the repository under `ci/`: `ci/github-actions.yml`, `ci/github-actions-prebuilt.yml`, `ci/gitlab-ci.yml`, `ci/bitbucket-pipelines.yml` and `ci/generic.sh`.
 
 #### GitHub Actions
 
@@ -424,6 +439,19 @@ jobs:
 - Exit codes from the CLI are 0 for pass, 1 for gate failure and 2 for an error. On a pull request with no high or critical changed findings, the gate step is skipped and the check is green.
 - Important: the sample workflow opens a pull request review only when `--pr` is supplied and the token can write pull requests. `--diff-base` must point at a fetched ref. On GitHub Actions, `fetch-depth: 0` and the `git fetch origin <base>` step provide this.
 
+#### Prebuilt images (skip building in CI)
+
+`.github/workflows/publish.yml` builds both images and pushes them on every push to `main` and on `v*` release tags:
+
+- `ghcr.io/dghostninja/vulnera` is the small core image (built-in engines only).
+- `ghcr.io/dghostninja/vulnera-tools` adds semgrep, gitleaks, trivy, checkov and osv-scanner.
+
+Both images are `linux/amd64`. Tags are `latest` and the branch name on `main`, `1.2.3` and `1.2` on `v1.2.3` tags, and `sha-<short>` for every commit. Pin a release tag or a digest instead of `latest` when you want repeatable scans. The workflow uses the built-in `GITHUB_TOKEN`; after the first successful run set both packages to Public in the repository's Packages section, or anonymous pulls from other repositories fail with 403. To also push the same images to Docker Hub, add repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`; the workflow logs in and mirrors both images only when those secrets exist.
+
+`ci/github-actions-prebuilt.yml` is a variant of the verified GitHub Actions workflow that pulls `ghcr.io/dghostninja/vulnera-tools:<tag>` and runs the scan, gate, reports and SARIF upload with `docker run` instead of checking out and building Vulnera on the runner. It saves build time and CI minutes, which matters on private repositories with metered minutes. It mounts the checkout at `/scan`, writes reports and SARIF to `vulnera-out/`, and passes `safe.directory=*` to git inside the container so `--diff-base` works on a mounted repository owned by another user. Copy it to `.github/workflows/vulnera.yml` like the build-from-source template.
+
+Want the smaller image? Change `VULNERA_IMAGE` to `ghcr.io/dghostninja/vulnera:<tag>`; you lose the five external scanners but keep every built-in engine.
+
 #### GitLab CI
 
 Copy `ci/gitlab-ci.yml` to `.gitlab-ci.yml`. It builds Vulnera from the public repository in a `golang:1.24-bookworm` job, scans merge request diffs using `CI_MERGE_REQUEST_DIFF_BASE_SHA` when available, scans full branches on the default branch, and always stores `vulnera.sarif` and the four report files as job artifacts for 14 days. The CLI gate exits 1 in the job on failing findings.
@@ -438,7 +466,7 @@ GitLab does not use the GitHub pull request review API, so inline merge request 
 
 As with all scanners, a green PR check only means no in-scope changed finding met the severity threshold. Existing findings on unchanged lines are outside the pull request scope by design.
 
-**What has been tested:** the GitHub Actions workflow was run live on pull requests, covering build from source, changed-line scanning, inline PR review comments, the security gate failing on a high finding, the gate passing on a clean PR, the `vulnera-reports` artifact with technical and executive PDF/HTML reports, and SARIF upload to code scanning. The generic shell script was run locally with the built binary, including report generation after a gate failure. GitLab CI and Bitbucket Pipelines pass YAML syntax checks and use the same CLI commands. The Jenkinsfile is a starter snippet. None of the GitLab, Bitbucket or Jenkins templates has been run on those hosted CI services; treat them as starting points and run one pipeline before relying on them for enforcement.
+**What has been tested:** the prebuilt-image workflow in `ci/github-actions-prebuilt.yml` has passed YAML syntax checks only and has not yet been run end to end on GitHub Actions. The GitHub Actions workflow below was run live on pull requests, covering build from source, changed-line scanning, inline PR review comments, the security gate failing on a high finding, the gate passing on a clean PR, the `vulnera-reports` artifact with technical and executive PDF/HTML reports, and SARIF upload to code scanning. The generic shell script was run locally with the built binary, including report generation after a gate failure. GitLab CI and Bitbucket Pipelines pass YAML syntax checks and use the same CLI commands. The Jenkinsfile is a starter snippet. None of the GitLab, Bitbucket or Jenkins templates has been run on those hosted CI services; treat them as starting points and run one pipeline before relying on them for enforcement.
 
 
 Common CLI commands:
@@ -458,7 +486,8 @@ Common CLI commands:
 - `vulnera:tools` bundles semgrep, gitleaks, trivy, checkov and osv-scanner and sets `VULNERA_USE_TOOLS=true`, so scans use them automatically.
 - Trivy needs a vulnerability database (about 157 MB compressed, 2 GB extracted). The image does not bake it in. Mount a cache at `/opt/trivy-cache`: the Vulnera adapter detects `/opt/trivy-cache/db/trivy.db` and runs trivy offline automatically. The Compose tools profile already mounts the `vulnera-trivy` volume there. Populate it once with `scripts/setup-trivy-db.sh --download` or `scripts/setup-trivy-db.sh /path/to/trivy-db.tar.gz` (or a directory containing `trivy.db` and `metadata.json`). Without a cache, trivy tries to download its DB on the first online scan and may time out on slow links.
 - ZAP is not bundled. Vulnera uses the ZAP daemon REST API directly (no zap-cli needed): run `zaproxy -daemon -silent -host 127.0.0.1 -port 8090 -config api.disablekey=true` and optionally set `ZAP_API_URL` / `ZAP_API_KEY`. Default mode is spider plus passive scan (safe); `ZAP_ACTIVE_SCAN=1` opts into active scanning. The Integrations page shows ZAP as available when the daemon answers.
-- The tools image targets linux/amd64.
+- The tools image targets linux/amd64; both published images are linux/amd64 only.
+- Prebuilt images are published to `ghcr.io/dghostninja/vulnera` and `ghcr.io/dghostninja/vulnera-tools` by `.github/workflows/publish.yml` on pushes to `main`, `v*` tags and manual runs. Pull them instead of building when you do not need local changes.
 
 ## 12. Troubleshooting
 

@@ -1,0 +1,122 @@
+name: Publish Docker images
+
+# Builds and publishes both Vulnera images on every push to main and on
+# version tags (v1.2.3):
+#   ghcr.io/<owner>/vulnera         small core image (built-in engines)
+#   ghcr.io/<owner>/vulnera-tools   core plus semgrep, gitleaks, trivy,
+#                                   checkov and osv-scanner
+#
+# Uses the built-in GITHUB_TOKEN, so no repository secret is needed for GHCR.
+# After the first successful run, open each package under the repository's
+# Packages section and set its visibility to Public, otherwise anonymous pulls
+# (for example from other repositories' CI) return 403.
+#
+# Optional Docker Hub mirror: add repository secrets DOCKERHUB_USERNAME and
+# DOCKERHUB_TOKEN (a Docker Hub personal access token) and the same images are
+# also pushed to docker.io/<DOCKERHUB_USERNAME>/vulnera and vulnera-tools.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: core
+            dockerfile: Dockerfile
+            image: vulnera
+          - name: tools
+            dockerfile: Dockerfile.tools
+            image: vulnera-tools
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image metadata (GHCR)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          # metadata-action lowercases the owner, as GHCR requires.
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          flavor: |
+            latest=auto
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+
+      - name: Build and push ${{ matrix.name }} image to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          # Dockerfile.tools downloads linux/amd64 binaries, so both images
+          # stay on amd64 for now.
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Log in to Docker Hub (optional, skipped without secrets)
+        if: env.DOCKERHUB_TOKEN != ''
+        uses: docker/login-action@v3
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
+
+      - name: Image metadata (Docker Hub)
+        if: env.DOCKERHUB_TOKEN != ''
+        id: hubmeta
+        uses: docker/metadata-action@v5
+        with:
+          images: docker.io/${{ env.DOCKERHUB_USERNAME }}/${{ matrix.image }}
+          flavor: |
+            latest=auto
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+
+      - name: Build and push ${{ matrix.name }} image to Docker Hub (optional)
+        if: env.DOCKERHUB_TOKEN != ''
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.hubmeta.outputs.tags }}
+          labels: ${{ steps.hubmeta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

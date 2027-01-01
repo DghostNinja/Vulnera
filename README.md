@@ -49,6 +49,15 @@ You need one of: Docker, or Go 1.24 or newer.
 
 This image (about 97 MB) contains Vulnera with its built-in scanning engines.
 
+Prefer not to build? Pull the published image instead. It is built and pushed by CI from `main` and from release tags:
+
+    docker pull ghcr.io/dghostninja/vulnera:latest
+    docker run -d --name vulnera -p 127.0.0.1:8080:8080 \
+      -v vulnera-data:/data -e VULNERA_ADMIN_PASSWORD=change-me \
+      ghcr.io/dghostninja/vulnera:latest
+
+Or build it yourself:
+
     docker build -t vulnera:latest .
     docker run -d --name vulnera -p 127.0.0.1:8080:8080 \
       -v vulnera-data:/data -e VULNERA_ADMIN_PASSWORD=change-me \
@@ -61,6 +70,12 @@ Or with Compose:
 ### Option B: Docker with extra free scanners included
 
 This image (about 1.1 GB) also bundles semgrep, gitleaks, trivy, checkov and osv-scanner, and turns them on automatically.
+
+Prefer not to build? Pull the published image (about 1.1 GB):
+
+    docker pull ghcr.io/dghostninja/vulnera-tools:latest
+
+Or build it yourself:
 
     docker build -t vulnera:tools -f Dockerfile.tools .
     docker run -d --name vulnera -p 127.0.0.1:8080:8080 \
@@ -211,6 +226,7 @@ Use one service at a time on a data volume. The tools image targets linux/amd64.
 Ready-to-copy templates live in `ci/`, with a complete setup guide in `doc/docs.md` under **CI/CD pipeline setup**.
 
 - **GitHub Actions**: copy `ci/github-actions.yml` to `.github/workflows/vulnera.yml`. It builds Vulnera on the runner, scans changed PR lines with inline review comments, gates on high severity, uploads SARIF to code scanning, and always publishes `vulnera-reports` as an artifact with technical and executive PDF and HTML reports. The workflow is verified end to end on a real pull request.
+- **Prebuilt image in your CI**: `ci/github-actions-prebuilt.yml` runs the same PR diff scan, gate, reports and SARIF upload by pulling `ghcr.io/dghostninja/vulnera-tools:<tag>` instead of building Vulnera on the runner, so it saves build time and CI minutes (useful on private repositories with metered minutes). Pin a release tag or digest instead of `latest` for repeatable scans. The image is published by `.github/workflows/publish.yml` on every push to `main` and on `v*` tags: to GHCR always, and to Docker Hub as well when the repository secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` are set. The prebuilt template has passed YAML syntax checks only and has not been run end to end on GitHub yet; the build-from-source workflow above is the one verified live.
 - **Token and permissions**: normal GitHub Actions use the built-in `secrets.GITHUB_TOKEN` passed as `GITHUB_TOKEN`; the workflow declares `contents: read`, `pull-requests: write` and `security-events: write`. For restricted organisations or a private Vulnera fork, use repository secrets named `VULNERA_GITHUB_TOKEN` and `VULNERA_REPO_TOKEN`; never put tokens on command lines or commit them. For private repositories imported into the server, use `vulnera import --git ... --token-env GITHUB_TOKEN`.
 - **Gate behaviour**: `--fail-on high` exits 1 on a failing finding; exit 0 passes and exit 2 is an error. The workflow keeps report generation and artifact upload running even when the gate fails, then fails in a separate final gate step so a red check is clear.
 - **GitLab, Bitbucket, Jenkins and generic runners**: templates use the same CLI commands. GitLab CI scans merge request diffs and stores SARIF plus reports as artifacts; GitLab/Bitbucket/Jenkins do not receive GitHub inline PR comments from the CLI. See `ci/gitlab-ci.yml`, `ci/bitbucket-pipelines.yml`, `ci/generic.sh` and the CI/CD page snippets.
