@@ -73,6 +73,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return cmdRescan(args[1:], stdout, stderr)
 	case "import":
 		return cmdImport(args[1:], stdout, stderr)
+	case "upload":
+		return cmdUpload(args[1:], stdout, stderr)
 	case "threatmodel":
 		return cmdThreatModel(args[1:], stdout, stderr)
 	default:
@@ -94,6 +96,7 @@ func printUsage(w io.Writer) {
   vulnera benchmark [--suite all] [--json]
   vulnera intel sync|status
   vulnera import --zip file.zip --name <name> | --git <url> [--branch b] [--username u] [--token-env VAR]
+  vulnera upload --server <url> [--scan <id|latest>] [--project <name>] [--token-env VULNERA_TOKEN]
   vulnera threatmodel --project <id|name>
   vulnera gate --scan <id|latest> --fail-on high
   vulnera version
