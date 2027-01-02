@@ -291,6 +291,8 @@ The **Stored reports** table shows which codebase and scan each report belongs t
 
 Ready-to-copy templates live in the repository under `ci/`: `ci/github-actions.yml`, `ci/github-actions-prebuilt.yml`, `ci/gitlab-ci.yml`, `ci/bitbucket-pipelines.yml` and `ci/generic.sh`.
 
+**No AI key is needed in CI.** Every template runs the built-in engines, verification and (in the tools image) the bundled external scanners with AI off: no provider, no API key and no outbound AI call. The gate, the reports, the SARIF upload and the dashboard upload are complete without AI (section 6 covers the optional AI layer). To opt in, add `--ai` to the scan command and provide a configured provider: either a provider block in a config file in the checkout with its key in a runner secret/environment variable, or a provider configured on a self-hosted server for server-side scans. AI adds runtime and token cost per scan and is never enabled by default.
+
 #### GitHub Actions
 
 The GitHub Actions workflow is verified end to end on a real pull request. It does four things in one job:
