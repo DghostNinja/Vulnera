@@ -1,5 +1,10 @@
 name: Vulnera Security Scan (prebuilt image)
 
+# AI review is off in this template and needs no API key. To enable it, pass --ai
+# to the docker run scan command together with a mounted vulnera.yaml provider
+# config and its key in the container environment (see ci/github-actions-ai.yml
+# for the config shape and doc/docs.md section 6).
+#
 # Same scan, gate, reports and SARIF upload as ci/github-actions.yml, but it
 # pulls the published scanner image instead of building Vulnera on the runner,
 # so the job uses no Go build time. Pin a release tag or digest instead of

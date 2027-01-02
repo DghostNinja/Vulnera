@@ -289,9 +289,11 @@ The **Stored reports** table shows which codebase and scan each report belongs t
 
 ### CI/CD pipeline setup
 
-Ready-to-copy templates live in the repository under `ci/`: `ci/github-actions.yml`, `ci/github-actions-prebuilt.yml`, `ci/gitlab-ci.yml`, `ci/bitbucket-pipelines.yml` and `ci/generic.sh`.
+Ready-to-copy templates live in the repository under `ci/`: `ci/github-actions.yml`, `ci/github-actions-prebuilt.yml`, `ci/github-actions-ai.yml`, `ci/gitlab-ci.yml`, `ci/bitbucket-pipelines.yml` and `ci/generic.sh`. The **CI/CD** page in the dashboard shows the same templates, each with an AI-off and an AI-review variant.
 
-**No AI key is needed in CI.** Every template runs the built-in engines, verification and (in the tools image) the bundled external scanners with AI off: no provider, no API key and no outbound AI call. The gate, the reports, the SARIF upload and the dashboard upload are complete without AI (section 6 covers the optional AI layer). To opt in, add `--ai` to the scan command and provide a configured provider: either a provider block in a config file in the checkout with its key in a runner secret/environment variable, or a provider configured on a self-hosted server for server-side scans. AI adds runtime and token cost per scan and is never enabled by default.
+**No AI key is needed in CI.** Every default template runs the built-in engines, verification and (in the tools image) the bundled external scanners with AI off: no provider, no API key and no outbound AI call. The gate, the reports, the SARIF upload and the dashboard upload are complete without AI (section 6 covers the optional AI layer).
+
+**AI-enabled variant (optional, for polished reports).** `ci/github-actions-ai.yml` (and the **with AI review** cards on the CI/CD page, plus the AI variant of the other templates) adds `--ai` to the scan command. To use it, give the runner a usable provider: commit a `vulnera.yaml` at the repository root with your provider block and the two privacy switches, and put the key in a repository secret mapped to the variable named by `api_key_env` (or use a local Ollama provider, which needs no key). Without a usable provider the scan still runs deterministic engines and prints a warning. AI adds runtime and token cost per scan and is never enabled by default. The AI-enabled templates are provided for copy/paste and are not run live with a paid provider in the Vulnera CI.
 
 #### GitHub Actions
 

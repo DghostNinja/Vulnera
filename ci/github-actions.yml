@@ -1,5 +1,8 @@
 name: Vulnera Security Scan
 
+# AI review is off in this template and needs no API key. For a ready copy with
+# --ai enabled, use ci/github-actions-ai.yml (provider config and key required).
+
 on:
   pull_request:
     branches: [main]

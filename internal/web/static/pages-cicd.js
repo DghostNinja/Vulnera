@@ -245,6 +245,19 @@ const GENERIC = [
   "exit \"$status\"",
 ].join('\n');
 
+// AI-enabled variants: the same templates with --ai added to the scan command
+// (never to `vulnera gate`, which has no --ai flag). AI stays optional and the
+// default cards above need no provider or key.
+function withAIScan(text) {
+  return text.replaceAll('vulnera scan . --data-dir', 'vulnera scan . --ai --data-dir');
+}
+
+const GITHUB_ACTIONS_AI = GITHUB_ACTIONS.replaceAll('--fail-on high', '--ai --fail-on high');
+const GITLAB_CI_AI = withAIScan(GITLAB_CI);
+const JENKINSFILE_AI = withAIScan(JENKINSFILE);
+const BITBUCKET_AI = withAIScan(BITBUCKET);
+const GENERIC_AI = withAIScan(GENERIC);
+
 const AUTH_NOTES = [
   'GitHub Actions uses the built-in secrets.GITHUB_TOKEN; no personal token is required for normal use.',
   'Required workflow permissions: contents: read, pull-requests: write, security-events: write.',
@@ -280,11 +293,16 @@ export async function renderCICD(root, ctx) {
     h('div', { class: 'stack' },
       templateCard('Report and gate commands', 'Use on any CI runner with the vulnera binary on PATH.', COMMANDS),
       templateCard('CI token and permissions', 'How Vulnera authenticates in a pipeline.', AUTH_NOTES),
-      templateCard('GitHub Actions', 'github-actions.yml with PR diff scans, inline review comments, full push scans, reports artifact, SARIF upload and gate. Verified end to end.', GITHUB_ACTIONS),
-      templateCard('GitLab CI', 'gitlab-ci.yml with merge request diff scans, branch scans, reports and SARIF artifacts.', GITLAB_CI),
-      templateCard('Jenkinsfile', 'Declarative pipeline starter with Vulnera build, scan, reports and SARIF archive.', JENKINSFILE),
-      templateCard('Bitbucket Pipelines', 'bitbucket-pipelines.yml with default and main branch scans, reports and SARIF artifacts.', BITBUCKET),
-      templateCard('Generic shell', 'Portable script expecting vulnera on PATH, with reports and optional fail threshold.', GENERIC),
+      templateCard('GitHub Actions', 'github-actions.yml with PR diff scans, inline review comments, full push scans, reports artifact, SARIF upload and gate. AI is off and no API key is needed. Verified end to end.', GITHUB_ACTIONS),
+      templateCard('GitHub Actions with AI review', 'Same workflow with --ai added to the scan command (ci/github-actions-ai.yml). Needs a vulnera.yaml provider config and its key in the runner; without a usable provider the scan still runs deterministic engines only. AI can produce more polished reports for high/critical findings.', GITHUB_ACTIONS_AI),
+      templateCard('GitLab CI', 'gitlab-ci.yml with merge request diff scans, branch scans, reports and SARIF artifacts. AI is off and no API key is needed.', GITLAB_CI),
+      templateCard('GitLab CI with AI review', 'Same template with --ai added to both scan commands. Needs a provider config committed in the repo and its key in the CI variables.', GITLAB_CI_AI),
+      templateCard('Jenkinsfile', 'Declarative pipeline starter with Vulnera build, scan, reports and SARIF archive. AI is off and no API key is needed.', JENKINSFILE),
+      templateCard('Jenkinsfile with AI review', 'Same pipeline with --ai added to the scan command (the gate step is unchanged). Needs a provider config in the workspace and its key in the environment.', JENKINSFILE_AI),
+      templateCard('Bitbucket Pipelines', 'bitbucket-pipelines.yml with default and main branch scans, reports and SARIF artifacts. AI is off and no API key is needed.', BITBUCKET),
+      templateCard('Bitbucket Pipelines with AI review', 'Same pipeline with --ai added to the scan command. Needs a provider config in the repository and its key in repository variables.', BITBUCKET_AI),
+      templateCard('Generic shell', 'Portable script expecting vulnera on PATH, with reports and optional fail threshold. AI is off and no API key is needed.', GENERIC),
+      templateCard('Generic shell with AI review', 'Same script with --ai added to the scan command. Needs a provider config visible to the binary and its key in the environment.', GENERIC_AI),
     ),
   );
 }
