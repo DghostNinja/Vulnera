@@ -454,16 +454,24 @@ Want the smaller image? Change `VULNERA_IMAGE` to `ghcr.io/dghostninja/vulnera:<
 
 #### Send CI scans to your own Vulnera server
 
-If you run a self-hosted Vulnera server (`vulnera serve`), CI scans can be uploaded into its dashboard instead of staying only in the runner's local `--data-dir` database. Both `ci/github-actions.yml` and `ci/github-actions-prebuilt.yml` include an optional final step named **Upload scan to self-hosted Vulnera dashboard**. It is dormant unless both secrets below are set.
+If a company runs a self-hosted Vulnera server (`vulnera serve`), CI scans can be uploaded into its dashboard instead of staying only in the runner's local `--data-dir` database. Both `ci/github-actions.yml` and `ci/github-actions-prebuilt.yml` include an optional final step named **Upload scan to self-hosted Vulnera dashboard**. It is dormant unless both secrets below are set.
 
-1. In the dashboard, open **Settings** and create a personal access token under personal access tokens. A token belonging to an admin or analyst can upload scans; viewer tokens are read-only and get a 403. Copy the token when it is shown: it is displayed only once.
-2. Add repository (or organisation) secrets to the target GitHub repository:
-   - `VULNERA_URL`: the base URL of your Vulnera server, for example `https://vulnera.example.com`.
+1. Run the Vulnera server on a machine the CI runners can reach. The published image is enough:
+
+       docker pull ghcr.io/dghostninja/vulnera:latest
+       docker run -d --name vulnera -p 127.0.0.1:8080:8080 \
+         -v vulnera-data:/data -e VULNERA_ADMIN_PASSWORD=change-me \
+         ghcr.io/dghostninja/vulnera:latest
+
+   Keep the `vulnera-data` volume so projects, scans and tokens survive restarts. `VULNERA_ADMIN_PASSWORD` only creates the first `admin` user on an empty database; change the password in the dashboard after signing in. To let GitHub-hosted runners reach the server, put it behind a reverse proxy with HTTPS on a public hostname (for example `https://vulnera.example.com`) or use a self-hosted runner on the same network as the server. Do not expose port 8080 directly to the internet without TLS. Section 1 has the core and tools image choices and the Compose file.
+2. In the dashboard, open **Settings** and use the **Personal access tokens** card, **Create token** (name it `ci` or similar; expiry optional). A token belonging to an admin or analyst can upload scans; viewer tokens are read-only and get a 403. Copy the token when it is shown: it is displayed only once.
+3. Add repository (or organisation) secrets to the target GitHub repository:
+   - `VULNERA_URL`: the base URL of the Vulnera server, for example `https://vulnera.example.com`.
    - `VULNERA_TOKEN`: the personal access token. Never commit it or pass it as a command-line flag; the CLI reads it from the environment variable named by `--token-env`.
    - `VULNERA_PROJECT` (optional): the project name to upload under. It defaults to the repository name, which is also the project name the workflow gives the scan.
-3. Run the workflow as usual. When both secrets are set, the final step runs `vulnera upload --server "$VULNERA_URL" --project "$VULNERA_PROJECT" --token-env VULNERA_TOKEN --data-dir <scan data dir>` (the prebuilt template runs the same command in the scanner container). In the prebuilt template the token is forwarded into the container as an environment variable and is never echoed.
+4. Run the workflow as usual. When both secrets are set, the final step runs `vulnera upload --server "$VULNERA_URL" --project "$VULNERA_PROJECT" --token-env VULNERA_TOKEN --data-dir <scan data dir>` (the prebuilt template runs the same command in the scanner container). In the prebuilt template the token is forwarded into the container as an environment variable and is never echoed.
 
-The server must be reachable from the runner: use a self-hosted runner on the same network as the server, or expose the server on a public HTTPS URL. The uploaded scan appears in the dashboard under the project name, with its findings, summary and trigger shown as a CI scan. The upload step is combined with `if: always()` and the secret check, so it still runs when the security gate failed and the workflow is failing.
+The uploaded scan appears in the dashboard under the project name: the project shows in the Projects table with the scan date, the Overview's Recent scans card lists it with trigger `ci`, and the scan page shows its findings, severity counts and summary. Uploading the same scan again updates the existing findings instead of duplicating them. The upload step is combined with `if: always()` and the secret check, so it still runs when the security gate failed and the workflow is failing.
 
 **What has been tested:** the upload path was verified end to end in GitHub Actions on the vuln-bank fork using a temporary Vulnera server started from the published `ghcr.io/dghostninja/vulnera` image: the workflow created an API token, ran the prebuilt tools image scan (182 findings), uploaded it (`182 new, 0 existing`), uploaded the same scan again (`0 new, 182 existing`), and the dashboard API showed the `vuln-bank` project with both scans and 182 project findings, no duplicates. Unit tests cover the server handler (auth, 403 for viewers, validation, 64 MiB/50k limits, dedupe), store and CLI payload/client error paths. The templates' secret-gated upload step was exercised with the same commands and env-var token handling; the only untested part is a company's own secret wiring and network path to their server.
 
