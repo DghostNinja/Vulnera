@@ -465,7 +465,7 @@ If you run a self-hosted Vulnera server (`vulnera serve`), CI scans can be uploa
 
 The server must be reachable from the runner: use a self-hosted runner on the same network as the server, or expose the server on a public HTTPS URL. The uploaded scan appears in the dashboard under the project name, with its findings, summary and trigger shown as a CI scan. The upload step is combined with `if: always()` and the secret check, so it still runs when the security gate failed and the workflow is failing.
 
-**What has been tested:** the upload endpoint, CLI command and templates are new. They are covered by unit tests for the server handler, store dedupe and CLI payload/client, including API token auth and error paths; the full upload step has not yet been run live in a GitHub Actions pipeline.
+**What has been tested:** the upload path was verified end to end in GitHub Actions on the vuln-bank fork using a temporary Vulnera server started from the published `ghcr.io/dghostninja/vulnera` image: the workflow created an API token, ran the prebuilt tools image scan (182 findings), uploaded it (`182 new, 0 existing`), uploaded the same scan again (`0 new, 182 existing`), and the dashboard API showed the `vuln-bank` project with both scans and 182 project findings, no duplicates. Unit tests cover the server handler (auth, 403 for viewers, validation, 64 MiB/50k limits, dedupe), store and CLI payload/client error paths. The templates' secret-gated upload step was exercised with the same commands and env-var token handling; the only untested part is a company's own secret wiring and network path to their server.
 
 #### GitLab CI
 
