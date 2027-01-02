@@ -86,6 +86,56 @@ func TestProjectScanAndFindingDedupe(t *testing.T) {
 	}
 }
 
+func TestIngestSameFindingsTwiceDoesNotDuplicate(t *testing.T) {
+	st := openTestStore(t)
+	p, err := st.FindOrCreateProject("ci-project", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	finding := model.Finding{
+		Engine: model.EngineSAST, RuleID: "SAST-SQLI", Category: "sql_injection",
+		Title: "SQL injection", Severity: model.SeverityHigh, Status: model.StatusPotential,
+		Location: model.Location{File: "app.py", Line: 10},
+	}
+	finding.Fingerprint = model.ComputeFingerprint(finding.Engine, finding.RuleID, finding.Location.File, finding.Source, finding.Sink)
+
+	ingest := func(clientScanID string) []FindingDelta {
+		t.Helper()
+		sc := &model.Scan{
+			ProjectID: p.ID, Types: []string{"sast"}, Status: "completed",
+			Trigger: "ci", Origin: "upload:" + clientScanID,
+		}
+		if err := st.CreateScan(sc); err != nil {
+			t.Fatal(err)
+		}
+		deltas, err := st.UpsertFindings(p.ID, sc.ID, []model.Finding{finding})
+		if err != nil {
+			t.Fatal(err)
+		}
+		found, err := st.ScanFindings(sc.ID)
+		if err != nil || len(found) != 1 {
+			t.Fatalf("scan findings = %d err=%v", len(found), err)
+		}
+		return deltas
+	}
+
+	first := ingest("scan-1")
+	if len(first) != 1 || first[0].Delta != "new" {
+		t.Fatalf("first ingest deltas = %+v, want one new", first)
+	}
+	second := ingest("scan-2")
+	if len(second) != 1 || second[0].Delta != "existing" {
+		t.Fatalf("second ingest deltas = %+v, want one existing", second)
+	}
+	list, total, err := st.ListFindings(FindingFilter{ProjectID: p.ID})
+	if err != nil || total != 1 || len(list) != 1 {
+		t.Fatalf("findings after two ingests total=%d list=%d err=%v", total, len(list), err)
+	}
+	if first[0].FindingID != second[0].FindingID || list[0].ID != first[0].FindingID {
+		t.Fatalf("finding ids changed across ingest: first=%+v second=%+v list=%s", first, second, list[0].ID)
+	}
+}
+
 func TestExtendedPersistence(t *testing.T) {
 	st := openTestStore(t)
 	p, _ := st.FindOrCreateProject("demo", "")

@@ -25,6 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VULNERA_IMAGE: ghcr.io/dghostninja/vulnera-tools:latest
+      VULNERA_URL: ${{ secrets.VULNERA_URL }}
+      VULNERA_TOKEN: ${{ secrets.VULNERA_TOKEN }}
+      VULNERA_PROJECT: ${{ secrets.VULNERA_PROJECT }}
     steps:
       - name: Checkout target repository
         uses: actions/checkout@v4
@@ -129,3 +132,22 @@ jobs:
         run: |
           echo "Vulnera scan or gate failed (exit $SCAN_EXIT). Review the PR review, workflow log and vulnera-reports artifact."
           exit 1
+
+      - name: Upload scan to self-hosted Vulnera dashboard
+        if: always() && env.VULNERA_URL != '' && env.VULNERA_TOKEN != ''
+        run: |
+          if [ ! -f "$RUNNER_TEMP/vulnera-data/vulnera.db" ]; then
+            echo "No scan database found; skipping dashboard upload."
+            exit 0
+          fi
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/scan" \
+            -v "$RUNNER_TEMP/vulnera-data:/data" \
+            -v "$GITHUB_WORKSPACE/vulnera-out:/out" \
+            -e VULNERA_TOKEN \
+            "$VULNERA_IMAGE" \
+            upload \
+            --server "$VULNERA_URL" \
+            --project "${VULNERA_PROJECT:-${{ github.event.repository.name }}}" \
+            --token-env VULNERA_TOKEN \
+            --data-dir /data

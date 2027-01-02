@@ -248,8 +248,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		rec.Header().Set("Cache-Control", "no-store")
 	}
 	if r.Body != nil {
-		// Upload routes parse their own larger multipart limits.
-		largeUpload := r.Method == http.MethodPost && (r.URL.Path == "/api/import" || strings.HasSuffix(r.URL.Path, "/upload"))
+		// Upload and ingest routes enforce their own larger body limits.
+		largeUpload := r.Method == http.MethodPost && (r.URL.Path == "/api/import" || r.URL.Path == "/api/scans/ingest" || strings.HasSuffix(r.URL.Path, "/upload"))
 		if !largeUpload {
 			r.Body = http.MaxBytesReader(rec, r.Body, 8<<20)
 		}
@@ -308,6 +308,7 @@ func (s *Server) registerRoutes() {
 
 	m.HandleFunc("GET /api/scans", s.handleListScans)
 	m.HandleFunc("POST /api/scans", s.handleCreateScan)
+	m.HandleFunc("POST /api/scans/ingest", s.handleIngestScan)
 	m.HandleFunc("GET /api/scans/{id}", s.handleGetScan)
 	m.HandleFunc("DELETE /api/scans/{id}", s.handleDeleteScan)
 	m.HandleFunc("POST /api/scans/{id}/cancel", s.handleCancelScan)

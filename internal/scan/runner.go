@@ -485,7 +485,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 			warnings = append(warnings, "scan has no project id; findings were not persisted")
 		}
 	}
-	summary := buildSummary(finalFindings, filesScanned, linesScanned, runNames, skipped, toolIntegrations, warnings, durationMS)
+	summary := BuildSummary(finalFindings, filesScanned, linesScanned, runNames, skipped, toolIntegrations, warnings, durationMS)
 	scan.Summary = &summary
 	if ctx.Err() != nil {
 		// A user cancel marks the scan stage "cancelling" first. Without that
@@ -637,7 +637,10 @@ func repoStats(root string, cfg model.ScanConfig, results []engineResult) (int, 
 	return files, lines
 }
 
-func buildSummary(findings []model.Finding, files, lines int, engines, skipped, toolsUsed, warnings []string, durationMS int64) model.Summary {
+// BuildSummary derives a scan summary from findings. It is shared by the scan
+// runner and the CI ingest endpoint so uploaded scans count findings the same
+// way as local scans.
+func BuildSummary(findings []model.Finding, files, lines int, engines, skipped, toolsUsed, warnings []string, durationMS int64) model.Summary {
 	s := model.Summary{
 		Total:            len(findings),
 		BySeverity:       map[string]int{},

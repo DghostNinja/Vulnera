@@ -452,6 +452,21 @@ Both images are `linux/amd64`. Tags are `latest` and the branch name on `main`, 
 
 Want the smaller image? Change `VULNERA_IMAGE` to `ghcr.io/dghostninja/vulnera:<tag>`; you lose the five external scanners but keep every built-in engine.
 
+#### Send CI scans to your own Vulnera server
+
+If you run a self-hosted Vulnera server (`vulnera serve`), CI scans can be uploaded into its dashboard instead of staying only in the runner's local `--data-dir` database. Both `ci/github-actions.yml` and `ci/github-actions-prebuilt.yml` include an optional final step named **Upload scan to self-hosted Vulnera dashboard**. It is dormant unless both secrets below are set.
+
+1. In the dashboard, open **Settings** and create a personal access token under personal access tokens. A token belonging to an admin or analyst can upload scans; viewer tokens are read-only and get a 403. Copy the token when it is shown: it is displayed only once.
+2. Add repository (or organisation) secrets to the target GitHub repository:
+   - `VULNERA_URL`: the base URL of your Vulnera server, for example `https://vulnera.example.com`.
+   - `VULNERA_TOKEN`: the personal access token. Never commit it or pass it as a command-line flag; the CLI reads it from the environment variable named by `--token-env`.
+   - `VULNERA_PROJECT` (optional): the project name to upload under. It defaults to the repository name, which is also the project name the workflow gives the scan.
+3. Run the workflow as usual. When both secrets are set, the final step runs `vulnera upload --server "$VULNERA_URL" --project "$VULNERA_PROJECT" --token-env VULNERA_TOKEN --data-dir <scan data dir>` (the prebuilt template runs the same command in the scanner container). In the prebuilt template the token is forwarded into the container as an environment variable and is never echoed.
+
+The server must be reachable from the runner: use a self-hosted runner on the same network as the server, or expose the server on a public HTTPS URL. The uploaded scan appears in the dashboard under the project name, with its findings, summary and trigger shown as a CI scan. The upload step is combined with `if: always()` and the secret check, so it still runs when the security gate failed and the workflow is failing.
+
+**What has been tested:** the upload endpoint, CLI command and templates are new. They are covered by unit tests for the server handler, store dedupe and CLI payload/client, including API token auth and error paths; the full upload step has not yet been run live in a GitHub Actions pipeline.
+
 #### GitLab CI
 
 Copy `ci/gitlab-ci.yml` to `.gitlab-ci.yml`. It builds Vulnera from the public repository in a `golang:1.24-bookworm` job, scans merge request diffs using `CI_MERGE_REQUEST_DIFF_BASE_SHA` when available, scans full branches on the default branch, and always stores `vulnera.sarif` and the four report files as job artifacts for 14 days. The CLI gate exits 1 in the job on failing findings.
