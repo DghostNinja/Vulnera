@@ -3,6 +3,10 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "doc/**"
+      - "LICENSE"
   pull_request:
 
 permissions:

@@ -19,7 +19,12 @@ name: Publish Docker images
 on:
   push:
     branches: [main]
+    # Tags are always published; path filters do not apply to tag pushes.
     tags: ["v*"]
+    paths-ignore:
+      - "**.md"
+      - "doc/**"
+      - "LICENSE"
   workflow_dispatch:
 
 permissions:
